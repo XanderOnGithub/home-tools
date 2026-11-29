@@ -9,12 +9,18 @@ root `AGENTS.md` first; this file is what's specific to games.
 | File | What |
 |---|---|
 | `model.go` | `Server` (`id, name, game, container`), `Game` enum, `Validate`. |
-| `store.go` | Loads `data/games/servers/*.json` at startup; `SaveServer`. |
+| `store.go` | Loads `data/games/servers/*.json` at startup (a file that doesn't load is skipped and listed by `Broken`, #71); `SaveServer`. |
 | `docker.go` | Docker Engine API client: plain `net/http` over a unix socket, API `v1.41`; `Inspect`, `Do` (start/stop/restart), `Logs` (follow), `LogsSince` (timestamped, no follow) (+ `demux` for Docker's multiplexed stream). |
 | `players.go` | Who's online: Minecraft over RCON (`list uuids`, falls back to `list`); Valheim's slots over A2S. |
 | `activity.go` | Joins/leaves and Valheim's online players, parsed from the Docker log on demand (#40). |
 | `console.go` | Minecraft console + whitelist over RCON (#41): the routes the Discord bot uses. |
 | `minecraft.go` | Minecraft control (#69): reads ops/whitelist/bans/`server.properties` from the server's folder (#68, never writes), world settings over one RCON login, player actions and world changes as RCON commands, renaming. |
+| `modrinth.go` | Modrinth API v2 client (#70): search, versions, projects, files by hash, updates, verified downloads (only `cdn.modrinth.com`, ≤ 256 MB, hash checked), cached icons. |
+| `platform.go` | Which software (Paper, Purpur, Fabric…) and Minecraft version a server runs, from managed settings or folder clues + `logs/latest.log`. |
+| `content.go` | Installed add-ons: plugins/mods, datapacks, the resource pack, matched to Modrinth by SHA-1 (cached by size + mtime). |
+| `content_change.go` | Search, install (+ dependencies), update, remove; `change` wraps every write (writable check, one at a time, backup, audit, restart-needed flag). |
+| `backup.go` | Backups of every file a change replaces or adds (`data/games/backups/<server>/<time>/`, 30 kept) and restoring one (Undo). |
+| `properties.go` | `server.properties` as a form: known fields, locked and secret keys, an editor that rewrites only changed lines and keeps comments, Java properties escaping. |
 | `permitted.go` | Valheim's whitelist: edits `permittedlist.txt` in place (atomic replace, comments and file mode kept) (#42). |
 | `art.go` | Server art (#58): covers and icons dropped into `data/games/art/`, looked up per server then per game. |
 | `adapter.go` | Game adapters (#66): `Adapter` (`Info`, `Fields`, `Build`), the `adapters` registry, the field schema the wizard draws, `checkValues` (strict, like JSON bodies). |
@@ -46,6 +52,12 @@ between pages never refetches).
 `player-row` (face, badges, ⋯ actions), `world-controls` (the World card,
 drawn by the server page beside the players), `reason-dialog` (kick/ban).
 `servers/rename-dialog` renames a server (⋯ menu → Rename…).
+`servers/broken-servers` warns about server files that didn't load (#71).
+
+`features/addons/` is #70: `server-tabs` (Overview · Add-ons · Settings,
+Minecraft only), `addons-page` (Installed / Find more / History),
+`settings-page` (`server.properties` form + save bar), `restart-banner`
+(changes apply on restart; a confirmed Restart now), `addon-icon`.
 
 `features/new-server/` is the New Server wizard (#66): `new-server-page`
 (steps Game → Settings → Review, then progress), `game-picker` (catalog),
@@ -104,8 +116,10 @@ port (game port + 1; only for the slot count, players come from its log).
 `files` (optional, Minecraft) is the folder holding `server.properties`
 as the Home Tools container sees it (#68); servers Home Tools created
 default to `<managed.storage>/data` (the Home Tools app mounts
-`/DATA/AppData` at the same path, read-only). Only read: operators,
-whitelist, bans, the whitelist switch. `permitted_list` (optional, Valheim) is the game's `permittedlist.txt` as
+`/DATA/AppData` at the same path). Read for operators, whitelist,
+bans and the whitelist switch; written only by Add-ons and Settings
+(#70: plugins/mods folder, `<world>/datapacks`, `server.properties`,
+each change backed up first), which need the mount read-write. `permitted_list` (optional, Valheim) is the game's `permittedlist.txt` as
 the Home Tools container sees it: mount the **folder** that holds it (a
 single bind-mounted file can't be replaced atomically), read-write. The
 path must be absolute and end in `permittedlist.txt`, so the API can never
@@ -147,6 +161,14 @@ scene. Official game art is for your own server; it's not in the repo.
 | `GET /api/servers/{id}/minecraft` | Minecraft overview: `files` (folder readable) + `files_hint`, `live` (RCON answered), `whitelist {enabled (null = unknown), players}`, `ops`, `bans` (`null` = unknown: no folder), `world {difficulty, time (-1 = unknown), rules [{key, label, kind, value}]}` while live. Players: `{name, uuid, level, reason, by, since, expires}`. |
 | `POST /api/servers/{id}/players/{player}` | `{"action": "op"\|"deop"\|"whitelist"\|"unwhitelist"\|"ban"\|"pardon"\|"kick"\|"gamemode", "reason"?, "mode"?}` → `{"output"}` (the game's words). Reason: one line, ≤ 100. |
 | `POST /api/servers/{id}/minecraft` | Exactly one of `{"whitelist": bool}`, `{"difficulty"}`, `{"time": "day"\|"noon"\|"night"\|"midnight"}`, `{"weather": "clear"\|"rain"\|"thunder"}`, `{"rule": {key, value}}` (only the rules in `mcRules`), `{"save": true}` → `{"output"}`. |
+| `GET /api/servers/{id}/content` | Add-ons (#70): `platform {software, version, kind, folder, loaders}`, `files`/`files_hint`, `writable`/`writable_hint`, `items [{kind, file, size, project?, version?, update?}]`, `resource_pack`, `modrinth_error`, `restart_needed`. 409 + hint = no folder. |
+| `GET /api/servers/{id}/content/search` | `?kind=plugin\|mod\|datapack\|resourcepack&q=&offset=` → `{hits [{…, installed}], total, platform}`. 502 = Modrinth unreachable. |
+| `POST` / `DELETE /api/servers/{id}/content` | `{kind, project, version?}` installs (+ required dependencies, older file of the same project replaced) / `{kind, file}` removes (moved into the backup). 409 = folder read-only or no version for this server. |
+| `POST /api/servers/{id}/content/update` | `{kind, file}` → the newest compatible version replaces it. |
+| `GET` / `PUT /api/servers/{id}/properties` | `{fields [{key, label, group, kind, value, options, min, max, locked, help}], other, writable, writable_hint}` / `{values: {key: value}}` (locked keys refused, secrets blank in GET). |
+| `GET /api/servers/{id}/backups`, `POST …/backups/{backup}/restore` | Change history (newest first) / Undo one (itself backed up). |
+| `GET /api/modrinth/icon?url=` | A Modrinth project icon, fetched by the server and cached (browsers never call Modrinth). |
+| `GET /api/broken-servers` | Server files that didn't load at startup: `[{file, error}]` (#71). |
 | `PUT /api/servers/{id}/name` | `{"name"}` (1–40 characters): Home Tools' name only; answers with the view. |
 | `GET /api/catalog` | Games that can be created, each with its fields (`key, label, kind, default, options, min, max, advanced, …`), and `ready`/`reason`/`storage`. |
 | `POST /api/deploy/check` | `{game, values}` → `{server_id, rows}` for the review step; ZimaOS validates it (dry run). 400 = a setting (message says which) or ZimaOS refused (e.g. port in use); 502 = ZimaOS failed; 503 = creating is off. |
@@ -192,6 +214,13 @@ Routing is by Host header (`internal/hostroute`): call
   "Connections 0" clears anyone missed. Use made-up names in tests and docs.
 - **Heads call Mojang** (`sessionserver.mojang.com`, `textures.minecraft.net`)
   from the server, never from browsers. Offline-mode servers get no heads.
+- **Add-ons and settings never restart a server** and only touch the
+  plugins/mods folder, `<world>/datapacks` and `server.properties`; each
+  change is backed up first (`backup.go`). Keep it that way: Xander's
+  live Paper server must never break because of Home Tools.
+- **Modrinth can't be reached from the agent sandbox**: tests use a fake
+  (`content_test.go`). Its limit is 300 requests a minute; the
+  User-Agent stays generic (no names or contact details).
 - **RCON is a password-protected admin port:** reachable from the LAN is
   fine, never forward it on the router.
 - **ZimaOS API is CasaOS's**: login token in `Authorization` as is (no

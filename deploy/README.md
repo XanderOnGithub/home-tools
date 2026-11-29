@@ -96,24 +96,30 @@ ZimaOS's own app API (the one its dashboard uses). Once:
 What gets recorded: `games/audit.jsonl` in the data folder, one line per
 create, remove, start, stop, restart, rename and console command.
 
-### Minecraft players and world (decision #69)
+### Minecraft players, world, add-ons and settings (decisions #69, #70)
 A Minecraft server with RCON gets Players (online, whitelist, operators,
-banned) and World cards on its page. Changes go through RCON, like typing
-in the console; Home Tools only **reads** the server's files, to list
-operators and bans. To let it read them:
+banned) and World cards on its page; those changes go through RCON, like
+typing in the console. The Add-ons tab (plugins or mods from Modrinth,
+datapacks, the resource pack) and the Settings tab (`server.properties`)
+change the server's files: only the plugins/mods folder,
+`<world>/datapacks` and `server.properties`, each change backed up first
+(History → Undo), and they apply when **you** restart the server. To give
+Home Tools the files:
 1. In the Home Tools app on ZimaOS, add a volume: host `/DATA/AppData`,
-   container `/DATA/AppData`, read-only (it's in `zimaos-home-tools.yaml`).
-   Servers made in Home Tools then work with nothing else to set.
+   container `/DATA/AppData` (it's in `zimaos-home-tools.yaml`). Servers
+   made in Home Tools then work with nothing else to set.
 2. A server you set up by hand, wherever its files live (e.g.
    `/media/Vault/Servers/Paper`): add one more bind mount to the Home
    Tools app, host = the folder that holds its `server.properties`,
    container = any path, e.g. `/minecraft`. Then add
    `"files": "/minecraft"` (the container side) to
    `games/servers/<id>.json` and restart Home Tools (not the game).
-   Read-only is best if ZimaOS offers it; Home Tools never writes there
-   either way.
-Without the folder, the page still shows the whitelist and every action
-works; operators and bans say what's missing.
+   Keep the JSON valid (no comma after the last line); a file that
+   doesn't load is skipped and named on the games page.
+Read-only mounts work for everything but Add-ons and Settings, which then
+show what's there and say the folder is read-only. Without the folder,
+the page still shows the whitelist and every action works; operators and
+bans say what's missing.
 
 ## Discord bot
 Once:

@@ -2,7 +2,7 @@
   Games: pick a profile (shared with every tool, ADR 0007; the choice is
   remembered across subdomains), then the shared app shell (same header,
   nav and spacing as fitness) around the server list ("/") or one server's
-  page ("/servers/<id>"). The profile gives the accent color; who may do
+  page ("/servers/<id>", plus "/addons" and "/settings" for Minecraft). The profile gives the accent color; who may do
   what is a later decision.
 -->
 <script lang="ts">
@@ -23,7 +23,9 @@
 
   let profile = $state<Profile | null>(null)
 
-  let serverId = $derived(router.path.match(/^\/servers\/([^/]+)$/)?.[1] ?? null)
+  let serverMatch = $derived(router.path.match(/^\/servers\/([^/]+)(?:\/(addons|settings))?$/))
+  let serverId = $derived(serverMatch?.[1] ?? null)
+  let section = $derived((serverMatch?.[2] ?? 'overview') as 'overview' | 'addons' | 'settings')
 
   $effect(() => {
     if (profile) document.documentElement.dataset.accent = profile.color
@@ -56,7 +58,7 @@
       <NewServerPage />
     {:else if serverId}
       {#key serverId}
-        <ServerPage id={decodeURIComponent(serverId)} />
+        <ServerPage id={decodeURIComponent(serverId)} {section} />
       {/key}
     {:else}
       <NotFound />

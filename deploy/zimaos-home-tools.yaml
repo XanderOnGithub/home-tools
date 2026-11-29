@@ -52,13 +52,14 @@ services:
       - type: bind
         source: /run/home-tools-docker
         target: /run/docker-proxy
-      # Game servers' files (decision #68): servers made in Home Tools keep
-      # theirs here, under the same path, so Home Tools can show operators,
-      # bans and the whitelist. Read-only: Home Tools never writes them.
+      # Game servers' files (decisions #68, #70): servers made in Home Tools
+      # keep theirs here, under the same path. Read for operators, bans and
+      # the whitelist; written only by Add-ons and Settings (plugins/mods,
+      # datapacks, server.properties, each change backed up first). Add
+      # read_only: true to turn those two off.
       - type: bind
         source: /DATA/AppData
         target: /DATA/AppData
-        read_only: true
       # Valheim's whitelist (optional, deploy/README.md → Discord bot):
       # the folder with its permittedlist.txt, read-write.
       # - type: bind
