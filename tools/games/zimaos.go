@@ -199,14 +199,18 @@ func (z *ZimaOS) signIn(ctx context.Context, fresh bool) (string, error) {
 			} `json:"token"`
 		} `json:"data"`
 	}
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusForbidden {
-		return "", ErrZimaOSAuth
+	err = decodeZima(resp, &body)
+	var ze *ZimaError
+	if errors.As(err, &ze) && ze.Status < 500 {
+		// Keep ZimaOS's own words ("user does not exist", "password error"):
+		// they say which of the two is wrong.
+		return "", fmt.Errorf("%w (ZimaOS said %d: %s)", ErrZimaOSAuth, ze.Status, ze.Message)
 	}
-	if err := decodeZima(resp, &body); err != nil {
+	if err != nil {
 		return "", fmt.Errorf("zimaos sign-in: %w", err)
 	}
 	if body.Data.Token.AccessToken == "" {
-		return "", ErrZimaOSAuth
+		return "", fmt.Errorf("%w (ZimaOS answered without a token)", ErrZimaOSAuth)
 	}
 	z.token = body.Data.Token.AccessToken
 	return z.token, nil
