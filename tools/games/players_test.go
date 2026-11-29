@@ -220,7 +220,7 @@ func TestGetServersWithPlayers(t *testing.T) {
 		}
 	}
 	mux := http.NewServeMux()
-	Register(mux, store, docker, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	Register(mux, store, docker, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	rec := do(mux, "GET", "/api/servers")
 	if strings.Contains(rec.Body.String(), "secret") || strings.Contains(rec.Body.String(), "rcon_password") {
 		t.Fatalf("the RCON password reached the browser: %s", rec.Body)

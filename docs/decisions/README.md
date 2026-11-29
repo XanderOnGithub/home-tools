@@ -18,6 +18,7 @@ costs, what was rejected. Smaller decisions live only in the decision log
 | [0010](0010-vocabulary-plan-routine-workout.md) | Vocabulary: Plan, Routine, Workout | #33 |
 | [0011](0011-docker-access-via-socket-proxy.md) | Game servers via the Docker API, through a filtered socket proxy | #37 |
 | [0012](0012-discord-bot-in-the-binary.md) | The Discord bot is a tool in the binary; it reaches games over HTTP | #41, #42 |
+| [0013](0013-game-servers-as-zimaos-apps.md) | New game servers are created as ZimaOS apps, through its app API | #66, #67 |
 
 ## Writing a new one
 Copy this, number it next, keep it under a page:

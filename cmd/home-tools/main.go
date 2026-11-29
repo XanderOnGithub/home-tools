@@ -98,6 +98,15 @@ func run(cfg config, log *slog.Logger) error {
 	if cfg.docker != "" {
 		docker = games.NewDocker(cfg.docker)
 	}
+	// Creating game servers as ZimaOS apps (decision #66): off unless a
+	// ZimaOS account is set. The password stays in the environment only.
+	var zima *games.ZimaOS
+	if user := os.Getenv("ZIMAOS_USERNAME"); user != "" {
+		zima = games.NewZimaOS(envOr("ZIMAOS_URL", "http://host.docker.internal"), user, os.Getenv("ZIMAOS_PASSWORD"))
+	}
+	deployer := games.NewDeployer(zima, envOr("GAMES_STORAGE", "/DATA/AppData"), games.NewAudit(filepath.Join(cfg.dataDir, "games"), log))
+	deployer.Address = os.Getenv("GAMES_ADDRESS")
+	deployer.TZ = os.Getenv("TZ")
 	discordStore, err := discord.Open(filepath.Join(cfg.dataDir, "discord"))
 	if err != nil {
 		return fmt.Errorf("open discord store: %w", err)
@@ -115,7 +124,7 @@ func run(cfg config, log *slog.Logger) error {
 		fitness.Register(mux, store, log)
 	}))
 	tools.Handle("games", toolMux(us, gamesweb.Dist, log, func(mux *http.ServeMux) {
-		games.Register(mux, gameServers, docker, log)
+		games.Register(mux, gameServers, docker, deployer, log)
 	}))
 	tools.Handle("discord", toolMux(us, discordweb.Dist, log, func(mux *http.ServeMux) {
 		discord.Register(mux, discordStore, bot, log)
@@ -125,7 +134,7 @@ func run(cfg config, log *slog.Logger) error {
 	if cfg.tool != "" && !slices.Contains(tools.Names(), cfg.tool) {
 		return fmt.Errorf("-tool %q: no such tool (have %v)", cfg.tool, tools.Names())
 	}
-	log.Info("tools mounted", "version", version, "tools", tools.Names(), "only", cfg.tool, "domain", cfg.domain, "docker", cfg.docker != "")
+	log.Info("tools mounted", "version", version, "tools", tools.Names(), "only", cfg.tool, "domain", cfg.domain, "docker", cfg.docker != "", "zimaos", zima != nil)
 	if cfg.domain == "" && cfg.tool == "" {
 		log.Warn("no DOMAIN set: any <tool>.<anything> host is served, which DNS rebinding can abuse; set DOMAIN in production")
 	}
@@ -213,4 +222,12 @@ func toolMux(us *users.Store, dist fs.FS, log *slog.Logger, register func(*http.
 		mux.Handle("GET /", httpx.SPA(dist))
 	}
 	return mux
+}
+
+// envOr returns the environment variable key, or fallback when it's unset.
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
 }

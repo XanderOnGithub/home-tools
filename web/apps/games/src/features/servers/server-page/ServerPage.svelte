@@ -20,6 +20,7 @@
   import { PlayerList } from '@/features/servers/player-list'
   import { ServerMenu } from '@/features/servers/server-menu'
   import { ServerStatus } from '@/features/servers/server-status'
+  import { RemoveServer } from '@/features/new-server/remove-server'
 
   let { id }: { id: string } = $props()
 
@@ -32,6 +33,7 @@
     if (!server) return undefined
     const parts: string[] = []
     if (GAMES[server.game] !== server.name) parts.push(GAMES[server.game])
+    if (server.version && server.version !== 'LATEST') parts.push(server.version)
     if (!pending && details(server)) parts.push(details(server))
     return parts.join(' · ') || undefined
   })
@@ -73,6 +75,12 @@
 
   <div class="layout">
     <div class="side">
+      {#if server.address}
+        <Card>
+          <p class="join-label">Join at</p>
+          <p class="join"><code>{server.address}</code></p>
+        </Card>
+      {/if}
       <Card><PlayerList {server} /></Card>
       {#if server.state}<Card><ActivityList {server} /></Card>{/if}
     </div>
@@ -87,9 +95,23 @@
       {/if}
     </div>
   </div>
+  {#if server.managed}<RemoveServer {server} />{/if}
 {/if}
 
 <style>
+  .join-label {
+    margin: 0 0 var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .join {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
   .ghost-head {
     display: flex;
     flex-direction: column;

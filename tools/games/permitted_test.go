@@ -34,7 +34,7 @@ func TestPermittedListHandlers(t *testing.T) {
 		}
 	}
 	mux := http.NewServeMux()
-	Register(mux, store, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	Register(mux, store, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	tests := []struct {
 		method, path string

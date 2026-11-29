@@ -157,7 +157,7 @@ func newTestHandlers(t *testing.T, docker *Docker) http.Handler {
 		}
 	}
 	mux := http.NewServeMux()
-	Register(mux, store, docker, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	Register(mux, store, docker, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	return mux
 }
 

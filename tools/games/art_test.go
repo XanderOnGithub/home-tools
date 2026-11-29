@@ -61,7 +61,7 @@ func TestArt(t *testing.T) {
 		{"nope", "cover", http.StatusNotFound, "", ""},    // unknown server
 	}
 	mux := http.NewServeMux()
-	Register(mux, store, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	Register(mux, store, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	for _, tt := range tests {
 		rec := do(mux, "GET", "/api/servers/"+tt.id+"/art/"+tt.kind)
 		if rec.Code != tt.code {

@@ -13,6 +13,7 @@
   import { router } from '@home-tools/ui/router'
   import { ServerList } from '@/features/servers/server-list'
   import { ServerPage } from '@/features/servers/server-page'
+  import { NewServerPage } from '@/features/new-server/new-server-page'
   import { NotFound } from '@/features/shell/not-found'
 
   const LINKS = [
@@ -30,7 +31,11 @@
   })
 
   $effect(() => {
-    document.title = serverId ? `${decodeURIComponent(serverId)} · Games` : 'Games · Home Tools'
+    document.title = serverId
+      ? `${decodeURIComponent(serverId)} · Games`
+      : router.path === '/new'
+        ? 'New server · Games'
+        : 'Games · Home Tools'
   })
 
   function switchProfile() {
@@ -47,6 +52,8 @@
   <AppShell tool="games" links={LINKS} {profile} onswitch={switchProfile}>
     {#if router.path === '/'}
       <ServerList />
+    {:else if router.path === '/new'}
+      <NewServerPage />
     {:else if serverId}
       {#key serverId}
         <ServerPage id={decodeURIComponent(serverId)} />

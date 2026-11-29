@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,12 +30,17 @@ type handlers struct {
 	heads  *heads     // Minecraft player faces
 	busy   busy       // servers with a start/stop/restart running
 	lists  sync.Mutex // serializes edits to Valheim's permitted lists
+	deploy *Deployer  // creating and removing servers; nil = off
 }
 
 // Register mounts the games API on mux. docker may be nil: servers are
-// still listed and editable, but show as unavailable.
-func Register(mux *http.ServeMux, store *Store, docker *Docker, log *slog.Logger) {
-	h := &handlers{store: store, docker: docker, log: log, heads: newHeads()}
+// still listed and editable, but show as unavailable. deploy may be nil:
+// creating and removing servers is then off (decision #66).
+func Register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer, log *slog.Logger) {
+	h := &handlers{store: store, docker: docker, log: log, heads: newHeads(), deploy: deploy}
+	if deploy != nil {
+		deploy.store, deploy.docker, deploy.log = store, docker, log
+	}
 	mux.HandleFunc("GET /api/servers", h.getServers)
 	mux.HandleFunc("PUT /api/servers/{id}", h.putServer)
 	mux.HandleFunc("POST /api/servers/{id}/{action}", h.postAction)
@@ -46,6 +52,14 @@ func Register(mux *http.ServeMux, store *Store, docker *Docker, log *slog.Logger
 	mux.HandleFunc("GET /api/servers/{id}/whitelist", h.getWhitelist)
 	mux.HandleFunc("PUT /api/servers/{id}/whitelist/{player}", h.putWhitelist)
 	mux.HandleFunc("DELETE /api/servers/{id}/whitelist/{player}", h.deleteWhitelist)
+	// Creating and removing servers through ZimaOS (manage.go, #66).
+	mux.HandleFunc("GET /api/catalog", h.getCatalog)
+	mux.HandleFunc("POST /api/deploy/check", h.postCheck)
+	mux.HandleFunc("POST /api/deploy", h.postDeploy)
+	mux.HandleFunc("GET /api/deploy/{job}", h.getDeploy)
+	mux.HandleFunc("GET /api/discovered", h.getDiscovered)
+	mux.HandleFunc("DELETE /api/servers/{id}", h.deleteServer)
+	mux.HandleFunc("GET /api/servers/{id}/audit", h.getAudit)
 }
 
 // serverView is what the browser gets about a server: its config minus
@@ -67,12 +81,24 @@ type serverView struct {
 	Whitelist    bool      `json:"whitelist,omitempty"` // the whitelist routes work (RCON, or Valheim's permitted list)
 	Busy         Action    `json:"busy,omitempty"`      // a start/stop/restart is running right now
 	Art          []ArtKind `json:"art,omitempty"`       // pictures in data/games/art (#58): "cover", "icon"
+	// Managed: Home Tools created it (#66), so it can remove it.
+	Managed bool   `json:"managed,omitempty"`
+	Version string `json:"version,omitempty"` // as chosen when created ("LATEST", "1.21.4")
+	Address string `json:"address,omitempty"` // what players type to join, "192.168.1.5:25565"
 }
 
 func (h *handlers) viewOf(srv Server) serverView {
 	console := srv.Game == GameMinecraft && srv.Query != ""
-	return serverView{ID: srv.ID, Name: srv.Name, Game: srv.Game, Container: srv.Container, Archived: srv.Archived,
+	v := serverView{ID: srv.ID, Name: srv.Name, Game: srv.Game, Container: srv.Container, Archived: srv.Archived,
 		Console: console, Whitelist: console || srv.PermittedList != "", Art: h.store.artOf(srv)}
+	if m := srv.Managed; m != nil {
+		v.Managed = true
+		v.Version = m.Settings["version"]
+		if h.deploy != nil && h.deploy.Address != "" && len(m.Ports) > 0 {
+			v.Address = h.deploy.Address + ":" + strconv.Itoa(m.Ports[0].Number) // the first port is the game's
+		}
+	}
+	return v
 }
 
 // fill asks Docker for srv's state and, if it's running, who's online:
@@ -224,7 +250,9 @@ func (h *handlers) postAction(w http.ResponseWriter, r *http.Request) {
 	defer h.snap.setBusy(srv.ID, "")
 	ctx, cancel := context.WithTimeout(r.Context(), (stopTimeoutSec+30)*time.Second)
 	defer cancel()
-	if err := h.docker.Do(ctx, srv.Container, a); err != nil {
+	err := h.docker.Do(ctx, srv.Container, a)
+	h.audit().Record(string(a), srv.ID, err == nil, "")
+	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			httpx.WriteError(w, http.StatusBadGateway, fmt.Sprintf("no container named %q", srv.Container))
 			return

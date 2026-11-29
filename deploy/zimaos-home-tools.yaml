@@ -15,6 +15,10 @@ services:
           memory: 256M
     # Games: talk to Docker through the socket proxy (zimaos-docker-proxy.yaml).
     command: ["-docker", "/run/docker-proxy/docker.sock"]
+    # host.docker.internal = this server, so Home Tools can reach ZimaOS's
+    # app API and the game servers it creates (decision #66).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       # Discord bot (decision #42): paste the token in the ZimaOS form,
       # never into this file. Empty = the bot stays offline.
@@ -27,6 +31,17 @@ services:
       # reach the API by pointing its own name at this server (DNS
       # rebinding, decision #48). Empty = any domain (logged as a warning).
       DOMAIN: ""
+      # Creating game servers (decision #66): a ZimaOS account (the one
+      # you sign in to the dashboard with). Empty = "New server" is off.
+      # Paste the password in the ZimaOS form, never into this file.
+      ZIMAOS_USERNAME: ""
+      ZIMAOS_PASSWORD: ""
+      # What players type to reach your servers: the server's LAN IP or
+      # name (e.g. 192.168.1.5). Shown as "Join at" on server pages.
+      GAMES_ADDRESS: ""
+      # Where new servers keep their files on the server (ZIMAOS_URL and
+      # GAMES_STORAGE have working defaults: http://host.docker.internal,
+      # /DATA/AppData).
     volumes:
       - type: bind
         source: /var/lib/casaos_data/.media/Vault/Apps/HomeTools
