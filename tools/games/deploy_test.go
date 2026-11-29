@@ -300,7 +300,7 @@ func TestDeployFlow(t *testing.T) {
 	}
 
 	srv, ok := store.Server("summer-craft")
-	if !ok || srv.Managed == nil || srv.Managed.App != "summer-craft" || srv.Query != "host.docker.internal:25575" ||
+	if !ok || srv.Managed == nil || srv.Managed.App != "summer-craft" || srv.Query != "192.168.1.5:25575" ||
 		srv.RCONPassword != svc.Env["RCON_PASSWORD"] || srv.Managed.Settings["version"] != "1.21.4" {
 		t.Errorf("registered = %+v", srv)
 	}
@@ -424,5 +424,20 @@ func TestAuditTornLine(t *testing.T) {
 	got, err := a.Recent("", 10)
 	if err != nil || len(got) != 2 || got[0].Action != "stop" || got[1].Action != "start" {
 		t.Errorf("recent = %+v, %v", got, err)
+	}
+}
+
+func TestZimaOSUnreachableSaysWhy(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for base, want := range map[string]string{
+		"http://127.0.0.1:1":          "nothing answers at http://127.0.0.1:1",
+		"http://no-such-host.invalid": "can't find no-such-host.invalid",
+	} {
+		d := NewDeployer(NewZimaOS(base, "casa", "secret"), "/DATA/AppData", nil)
+		d.log = log
+		_, err := d.zima.Apps(t.Context())
+		if got := d.zimaErr("couldn't list", err).Error(); !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want it to say %q", base, got, want)
+		}
 	}
 }

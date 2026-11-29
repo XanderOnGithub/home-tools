@@ -102,7 +102,13 @@ func run(cfg config, log *slog.Logger) error {
 	// ZimaOS account is set. The password stays in the environment only.
 	var zima *games.ZimaOS
 	if user := os.Getenv("ZIMAOS_USERNAME"); user != "" {
-		zima = games.NewZimaOS(envOr("ZIMAOS_URL", "http://host.docker.internal"), user, os.Getenv("ZIMAOS_PASSWORD"))
+		// Default: the server's LAN address when GAMES_ADDRESS is set (works
+		// without extra_hosts), else host.docker.internal.
+		base := "http://host.docker.internal"
+		if addr := os.Getenv("GAMES_ADDRESS"); addr != "" {
+			base = "http://" + addr
+		}
+		zima = games.NewZimaOS(envOr("ZIMAOS_URL", base), user, os.Getenv("ZIMAOS_PASSWORD"))
 	}
 	deployer := games.NewDeployer(zima, envOr("GAMES_STORAGE", "/DATA/AppData"), games.NewAudit(filepath.Join(cfg.dataDir, "games"), log))
 	deployer.Address = os.Getenv("GAMES_ADDRESS")

@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/XanderOnGithub/home-tools/internal/jsonfile"
@@ -138,6 +140,7 @@ func (d *Deployer) prepare(ctx context.Context, req Request) (plan, error) {
 
 	storage := path.Join(d.storage, id)
 	srv := b.Server
+	srv.Query = d.queryAddress(srv.Query)
 	srv.ID, srv.Name, srv.Game, srv.Container = id, values.Str(keyName), req.Game, id
 	settings := maps.Clone(values)
 	for _, f := range fields {
@@ -291,7 +294,34 @@ func (d *Deployer) zimaErr(what string, err error) error {
 		return fmt.Errorf("%s: ZimaOS had a problem: %s", what, ze.Message)
 	}
 	d.log.Error("zimaos", "what", what, "err", err)
-	return fmt.Errorf("%s: ZimaOS didn't answer (is ZIMAOS_URL right?)", what)
+	base := d.zima.base
+	var dnsErr *net.DNSError
+	switch {
+	case errors.As(err, &dnsErr):
+		return fmt.Errorf("%s: can't find %s. Set ZIMAOS_URL to the address you open the ZimaOS dashboard at (e.g. http://192.168.1.5)", what, dnsErr.Name)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return fmt.Errorf("%s: nothing answers at %s. Check the address and port in ZIMAOS_URL", what, base)
+	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
+		return fmt.Errorf("%s: %s didn't answer in time. Check ZIMAOS_URL, or whether a firewall blocks containers from reaching the server", what, base)
+	}
+	return fmt.Errorf("%s: couldn't reach ZimaOS at %s (%v)", what, base, errors.Unwrap(err))
+}
+
+// isTimeout reports whether err is a network timeout.
+func isTimeout(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
+}
+
+// queryAddress swaps hostGateway in an adapter's query address for the
+// server's LAN address when one is set, so reaching RCON and Steam
+// queries doesn't depend on host.docker.internal being configured.
+func (d *Deployer) queryAddress(query string) string {
+	host, port, err := net.SplitHostPort(query)
+	if err != nil || host != hostGateway || d.Address == "" {
+		return query
+	}
+	return net.JoinHostPort(d.Address, port)
 }
 
 // Job is one deployment's progress, polled by the wizard's last step.
