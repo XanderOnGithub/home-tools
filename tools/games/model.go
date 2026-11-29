@@ -34,7 +34,12 @@ type Server struct {
 	// container sees it (its folder mounted in), e.g.
 	// "/valheim/config/adminlist/permittedlist.txt". Empty = no whitelist.
 	PermittedList string `json:"permitted_list,omitempty"`
-	Archived      bool   `json:"archived,omitempty"`
+	// Files is the Minecraft server's folder (the one with server.properties)
+	// as the Home Tools container sees it, e.g. "/DATA/AppData/summercraft/data".
+	// Home Tools only reads it (operators, bans, the whitelist). Empty = the
+	// managed default (<storage>/data, decision #68), or none.
+	Files    string `json:"files,omitempty"`
+	Archived bool   `json:"archived,omitempty"`
 	// Managed is set for servers Home Tools created (decision #66): which
 	// ZimaOS app it is and how it was set up. Servers added by hand have none.
 	Managed *Managed `json:"managed,omitempty"`
@@ -92,6 +97,8 @@ func (s Server) Validate() error {
 		return fmt.Errorf("%w server %s: rcon_password is only for Minecraft", ErrInvalid, s.ID)
 	case s.Managed != nil && (!jsonfile.ValidID(s.Managed.App) || !filepath.IsAbs(s.Managed.Storage)):
 		return fmt.Errorf("%w server %s: managed needs an app ID and an absolute storage folder", ErrInvalid, s.ID)
+	case s.Files != "" && (s.Game != GameMinecraft || !filepath.IsAbs(s.Files) || filepath.Clean(s.Files) != s.Files):
+		return fmt.Errorf("%w server %s: files must be an absolute, clean path to a Minecraft server's folder, got %q", ErrInvalid, s.ID, s.Files)
 	case s.PermittedList != "" && s.Game != GameValheim:
 		return fmt.Errorf("%w server %s: permitted_list is only for Valheim", ErrInvalid, s.ID)
 	// The app rewrites this file, so it must be exactly Valheim's list: an
