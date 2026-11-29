@@ -229,7 +229,7 @@
     position: relative;
     height: 0.75rem;
     margin: var(--space-2) 0.625rem;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-full);
     background: linear-gradient(
       90deg,
       #fcd9a0 0%,

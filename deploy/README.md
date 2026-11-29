@@ -121,6 +121,17 @@ show what's there and say the folder is read-only. Without the folder,
 the page still shows the whitelist and every action works; operators and
 bans say what's missing.
 
+### Valheim people, mods and settings (decision #72)
+Mount the Valheim server's config folder (the one with `adminlist.txt`,
+`worlds_local` and, with mods on, `bepinex`) into the Home Tools app,
+read-write, e.g. host `/media/Vault/Servers/Valheim/Config` → container
+`/valheim`, and add `"files": "/valheim"` to `games/servers/<id>.json`
+(a server with `permitted_list` already set works without it). Then the
+server page has People (admins, whitelist, bans), Mods (Thunderstore) and
+Settings. Settings (mods on, world, world modifiers) change the Valheim
+app in ZimaOS and need the ZimaOS sign-in (`ZIMAOS_USERNAME`); saving
+them restarts the server, after asking, and keeps a copy to undo.
+
 ## Discord bot
 Once:
 1. <https://discord.com/developers/applications> → New Application (the

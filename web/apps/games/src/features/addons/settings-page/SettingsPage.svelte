@@ -246,7 +246,7 @@
   .lock {
     margin-left: var(--space-2);
     padding: 0 var(--space-2);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-full);
     background: var(--color-surface-sunken);
     color: var(--color-text-muted);
     font-size: var(--text-xs);

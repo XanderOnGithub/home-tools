@@ -192,7 +192,7 @@ func TestServerFilesValidate(t *testing.T) {
 	for _, s := range []Server{
 		{ID: "a", Name: "A", Game: GameMinecraft, Container: "a", Files: "relative/path"},
 		{ID: "a", Name: "A", Game: GameMinecraft, Container: "a", Files: "/data/../etc"},
-		{ID: "a", Name: "A", Game: GameValheim, Container: "a", Files: "/data/mc"},
+		{ID: "a", Name: "A", Game: GameValheim, Container: "a", Files: "/valheim/"},
 	} {
 		if err := s.Validate(); err == nil {
 			t.Errorf("%+v passed", s)

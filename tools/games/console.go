@@ -109,7 +109,7 @@ func (h *handlers) getWhitelist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if srv.Game == GameValheim {
-		l, _, err := readPermitted(srv.PermittedList)
+		l, _, err := readPermitted(permittedPath(srv))
 		if err != nil {
 			h.permittedFailed(w, srv, err)
 			return

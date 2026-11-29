@@ -200,6 +200,28 @@ func (h *handlers) mcServer(w http.ResponseWriter, r *http.Request) (Server, str
 	return srv, dir, true
 }
 
+// filesServer looks up a server of any game with a readable folder (its
+// change history works the same for every game), answering the error
+// itself when there's none.
+func (h *handlers) filesServer(w http.ResponseWriter, r *http.Request) (Server, string, bool) {
+	srv, ok := h.server(w, r)
+	if !ok {
+		return Server{}, "", false
+	}
+	var dir, hint string
+	switch srv.Game {
+	case GameMinecraft:
+		dir, hint = mcFiles(srv)
+	case GameValheim:
+		dir, hint = valheimFiles(srv)
+	}
+	if dir == "" {
+		httpx.WriteError(w, http.StatusConflict, hint)
+		return Server{}, "", false
+	}
+	return srv, dir, true
+}
+
 // getContent lists what's installed, matched to Modrinth by hash, with
 // updates for this server's version and loader.
 func (h *handlers) getContent(w http.ResponseWriter, r *http.Request) {

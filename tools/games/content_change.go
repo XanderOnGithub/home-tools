@@ -413,7 +413,11 @@ func (h *handlers) change(w http.ResponseWriter, r *http.Request, srv Server, di
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
 	b := h.newBackup(srv, dir)
-	changed, err := fn(ctx, b, detectPlatform(srv, dir))
+	var p platform
+	if srv.Game == GameMinecraft {
+		p = detectPlatform(srv, dir)
+	}
+	changed, err := fn(ctx, b, p)
 	saved, berr := b.finish(strings.Join(changed, "; "))
 	if berr != nil {
 		h.log.Error("backup", "server", srv.ID, "err", berr)
@@ -431,6 +435,8 @@ func (h *handlers) change(w http.ResponseWriter, r *http.Request, srv Server, di
 			httpx.WriteError(w, http.StatusConflict, strings.TrimPrefix(err.Error(), errNoVersion.Error()+": "))
 		case errors.Is(err, ErrModrinth):
 			httpx.WriteError(w, http.StatusBadGateway, "Modrinth didn't work out: "+err.Error())
+		case errors.Is(err, ErrThunderstore):
+			httpx.WriteError(w, http.StatusBadGateway, "Thunderstore didn't work out: "+strings.TrimPrefix(err.Error(), "thunderstore: "))
 		default:
 			httpx.WriteError(w, http.StatusInternalServerError, "couldn't change the server's files: "+err.Error())
 		}

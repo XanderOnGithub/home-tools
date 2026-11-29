@@ -21,6 +21,11 @@ root `AGENTS.md` first; this file is what's specific to games.
 | `content_change.go` | Search, install (+ dependencies), update, remove; `change` wraps every write (writable check, one at a time, backup, audit, restart-needed flag). |
 | `backup.go` | Backups of every file a change replaces or adds (`data/games/backups/<server>/<time>/`, 30 kept) and restoring one (Undo). |
 | `properties.go` | `server.properties` as a form: known fields, locked and secret keys, an editor that rewrites only changed lines and keeps comments, Java properties escaping. |
+| `valheim.go` | Valheim (#72): the config folder, admin/ban/permitted lists (edited through `change`), worlds, the image's world backups (download). |
+| `steam.go` | Steam names and pictures from public profile pages (no key), cached; resolving pasted links and custom URLs to SteamID64s. |
+| `thunderstore.go` | Thunderstore client: the v1 listing streamed into a small in-memory index (6 h), search, downloads and icons from thunderstore.io only. |
+| `mods.go` | Valheim mods: installed (`bepinex/plugins`), search, install with dependencies (zip checked before anything is written), update, remove. |
+| `appsettings.go` | The ZimaOS app's settings for Valheim (mods on, world, modifiers): read from the compose project, applied with a copy kept, Undo. Applying restarts the server. |
 | `permitted.go` | Valheim's whitelist: edits `permittedlist.txt` in place (atomic replace, comments and file mode kept) (#42). |
 | `art.go` | Server art (#58): covers and icons dropped into `data/games/art/`, looked up per server then per game. |
 | `adapter.go` | Game adapters (#66): `Adapter` (`Info`, `Fields`, `Build`), the `adapters` registry, the field schema the wizard draws, `checkValues` (strict, like JSON bodies). |
@@ -53,6 +58,11 @@ between pages never refetches).
 drawn by the server page beside the players), `reason-dialog` (kick/ban).
 `servers/rename-dialog` renames a server (⋯ menu → Rename…).
 `servers/broken-servers` warns about server files that didn't load (#71).
+
+`features/valheim/` is #72: `valheim-players` (People card on the
+overview), `mods-page` (Installed / Find more / History),
+`valheim-settings` (app settings with Save and restart, worlds, world
+backups, settings history).
 
 `features/addons/` is #70: `server-tabs` (Overview · Add-ons · Settings,
 Minecraft only), `addons-page` (Installed / Find more / History),
@@ -167,7 +177,13 @@ scene. Official game art is for your own server; it's not in the repo.
 | `POST /api/servers/{id}/content/update` | `{kind, file}` → the newest compatible version replaces it. |
 | `GET` / `PUT /api/servers/{id}/properties` | `{fields [{key, label, group, kind, value, options, min, max, locked, help}], other, writable, writable_hint}` / `{values: {key: value}}` (locked keys refused, secrets blank in GET). |
 | `GET /api/servers/{id}/backups`, `POST …/backups/{backup}/restore` | Change history (newest first) / Undo one (itself backed up). |
-| `GET /api/modrinth/icon?url=` | A Modrinth project icon, fetched by the server and cached (browsers never call Modrinth). |
+| `GET /api/modrinth/icon?u=` | A Modrinth project icon, fetched by the server and cached (browsers never call Modrinth). |
+| `GET /api/servers/{id}/valheim` | Valheim: `files`/`files_hint`, `writable`, `lists {admins, banned, permitted: [{id, name?}]}`, `worlds [{name, size, modified}]`, `backups [{file, size, modified}]`, `restart_needed`. |
+| `PUT` / `DELETE /api/servers/{id}/valheim/lists/{admins\|banned\|permitted}/{steamid}` | Add / remove (backed up; applies on restart). |
+| `GET /api/servers/{id}/valheim/backups/{file}` | Download one of the image's world backups. |
+| `GET` / `PUT /api/servers/{id}/valheim/settings`, `POST …/settings/{copy}/undo` | The app's settings `{mods, world, preset, modifiers, keys}` + history; saving or undoing **restarts** the server (ZimaOS recreates it). 409 = no ZimaOS sign-in or no app runs the container. |
+| `GET /api/servers/{id}/mods`, `GET …/mods/search?q=&offset=`, `POST …/mods {package}`, `DELETE …/mods {file}` | Valheim mods (Thunderstore). 502 = Thunderstore unreachable. |
+| `GET /api/thunderstore/icon?u=`, `GET /api/steam/resolve?q=`, `GET /api/steam/{steamid}/avatar` | Icons and Steam lookups through the server. |
 | `GET /api/broken-servers` | Server files that didn't load at startup: `[{file, error}]` (#71). |
 | `PUT /api/servers/{id}/name` | `{"name"}` (1–40 characters): Home Tools' name only; answers with the view. |
 | `GET /api/catalog` | Games that can be created, each with its fields (`key, label, kind, default, options, min, max, advanced, …`), and `ready`/`reason`/`storage`. |
@@ -218,6 +234,13 @@ Routing is by Host header (`internal/hostroute`): call
   plugins/mods folder, `<world>/datapacks` and `server.properties`; each
   change is backed up first (`backup.go`). Keep it that way: Xander's
   live Paper server must never break because of Home Tools.
+- **Valheim app settings restart the server**: ZimaOS recreates the
+  container on `PUT /compose/{id}`. Only ever on an explicit, confirmed
+  "Save and restart"; never as a side effect. The PUT body is the
+  compose project as ZimaOS listed it, with only the environment
+  changed; verified against a fake, not yet against a real ZimaOS.
+- **Thunderstore and Steam can't be reached from the agent sandbox**
+  either; tests use fakes (`mods_test.go`, `valheim_test.go`).
 - **Modrinth can't be reached from the agent sandbox**: tests use a fake
   (`content_test.go`). Its limit is 300 requests a minute; the
   User-Agent stays generic (no names or contact details).

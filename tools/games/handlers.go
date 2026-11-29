@@ -34,6 +34,9 @@ type handlers struct {
 	// Plugins, mods, settings (#70): Modrinth client, changes in progress.
 	modrinth *Modrinth
 	content  contentState
+	steam    *steam // Steam names and pictures for Valheim's lists
+	// Valheim mods (mods.go).
+	thunderstore *Thunderstore
 }
 
 // Register mounts the games API on mux. docker may be nil: servers are
@@ -45,7 +48,7 @@ func Register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer
 
 // register is Register with the Modrinth client given (tests use a fake).
 func register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer, log *slog.Logger, modrinth *Modrinth) {
-	h := &handlers{store: store, docker: docker, log: log, heads: newHeads(), deploy: deploy, modrinth: modrinth}
+	h := &handlers{store: store, docker: docker, log: log, heads: newHeads(), deploy: deploy, modrinth: modrinth, steam: steamClient(), thunderstore: thunderstoreClient()}
 	if deploy != nil {
 		deploy.store, deploy.docker, deploy.log = store, docker, log
 	}
@@ -53,6 +56,21 @@ func register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer
 		log.Error("games: server file skipped", "file", b.File, "err", b.Error)
 	}
 	mux.HandleFunc("GET /api/servers", h.getServers)
+	// Valheim (valheim.go): lists, worlds, the image's backups; Steam names.
+	mux.HandleFunc("GET /api/servers/{id}/valheim", h.getValheim)
+	mux.HandleFunc("PUT /api/servers/{id}/valheim/lists/{list}/{player}", h.putValheimPlayer)
+	mux.HandleFunc("DELETE /api/servers/{id}/valheim/lists/{list}/{player}", h.deleteValheimPlayer)
+	mux.HandleFunc("GET /api/servers/{id}/valheim/backups/{file}", h.getValheimBackup)
+	mux.HandleFunc("GET /api/servers/{id}/valheim/settings", h.getValheimSettings)
+	mux.HandleFunc("PUT /api/servers/{id}/valheim/settings", h.putValheimSettings)
+	mux.HandleFunc("POST /api/servers/{id}/valheim/settings/{copy}/undo", h.postAppUndo)
+	mux.HandleFunc("GET /api/servers/{id}/mods", h.getMods)
+	mux.HandleFunc("GET /api/servers/{id}/mods/search", h.getModSearch)
+	mux.HandleFunc("POST /api/servers/{id}/mods", h.postMod)
+	mux.HandleFunc("DELETE /api/servers/{id}/mods", h.deleteMod)
+	mux.HandleFunc("GET /api/thunderstore/icon", h.getThunderstoreIcon)
+	mux.HandleFunc("GET /api/steam/resolve", h.getSteamResolve)
+	mux.HandleFunc("GET /api/steam/{steamid}/avatar", h.getSteamAvatar)
 	// Server files that didn't load (typos made by hand); the page shows them.
 	mux.HandleFunc("GET /api/broken-servers", func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, store.Broken())
@@ -121,7 +139,7 @@ type serverView struct {
 func (h *handlers) viewOf(srv Server) serverView {
 	console := srv.Game == GameMinecraft && srv.Query != ""
 	v := serverView{ID: srv.ID, Name: srv.Name, Game: srv.Game, Container: srv.Container, Archived: srv.Archived,
-		Console: console, Whitelist: console || srv.PermittedList != "", Art: h.store.artOf(srv)}
+		Console: console, Whitelist: console || permittedPath(srv) != "", Art: h.store.artOf(srv)}
 	if m := srv.Managed; m != nil {
 		v.Managed = true
 		v.Version = m.Settings["version"]
