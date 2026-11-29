@@ -24,10 +24,23 @@ const (
 
 // rconRun logs in and runs one command, returning its output.
 func rconRun(ctx context.Context, addr, password, command string) (string, error) {
+	var out string
+	err := rconSession(ctx, addr, password, func(run func(string) (string, error)) error {
+		var err error
+		out, err = run(command)
+		return err
+	})
+	return out, err
+}
+
+// rconSession logs in once and lets fn run several commands on the same
+// connection (the Minecraft page reads a dozen values; one login each
+// would be slow and fill the game's log).
+func rconSession(ctx context.Context, addr, password string, fn func(run func(string) (string, error)) error) error {
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return "", fmt.Errorf("rcon: %w", err)
+		return fmt.Errorf("rcon: %w", err)
 	}
 	defer conn.Close()
 	if deadline, ok := ctx.Deadline(); ok {
@@ -35,28 +48,32 @@ func rconRun(ctx context.Context, addr, password, command string) (string, error
 	}
 
 	if err := rconWrite(conn, 1, rconAuth, password); err != nil {
-		return "", err
+		return err
 	}
 	id, _, err := rconRead(conn)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if id == -1 {
-		return "", errors.New("rcon: wrong password")
+		return errors.New("rcon: wrong password")
 	}
 
-	if err := rconWrite(conn, 2, rconExec, command); err != nil {
-		return "", err
-	}
-	for {
-		id, body, err := rconRead(conn)
-		if err != nil {
+	next := int32(1)
+	return fn(func(command string) (string, error) {
+		next++
+		if err := rconWrite(conn, next, rconExec, command); err != nil {
 			return "", err
 		}
-		if id == 2 {
-			return body, nil
+		for {
+			id, body, err := rconRead(conn)
+			if err != nil {
+				return "", err
+			}
+			if id == next {
+				return body, nil
+			}
 		}
-	}
+	})
 }
 
 func rconWrite(w io.Writer, id, kind int32, body string) error {

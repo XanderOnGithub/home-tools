@@ -1,8 +1,9 @@
 <!--
   One server, laid out like a dashboard: the header (icon, name, status,
-  ⋯ menu), then the live log and console as the main column, with who's
-  online and who joined and left beside it (stacked on phones, players
-  first). After an action the log reconnects, since a stop or restart
+  ⋯ menu with Rename), then the live log and console as the main column,
+  with who's online and who joined and left beside it (stacked on phones,
+  players first). Minecraft with RCON gets the Players card (lists and
+  actions, #69) above the log and the World card beside it. After an action the log reconnects, since a stop or restart
   ends the stream.
 -->
 <script lang="ts">
@@ -21,6 +22,10 @@
   import { ServerMenu } from '@/features/servers/server-menu'
   import { ServerStatus } from '@/features/servers/server-status'
   import { RemoveServer } from '@/features/new-server/remove-server'
+  import { MinecraftControl } from '@/features/minecraft/minecraft-control'
+  import { WorldControls } from '@/features/minecraft/world-controls'
+  import type { McOverview } from '@/features/minecraft'
+  import { RenameDialog } from '@/features/servers/rename-dialog'
 
   let { id }: { id: string } = $props()
 
@@ -28,6 +33,11 @@
   let server = $derived(live.servers.find((s) => s.id === id))
   let pending = $state<Action | null>(null)
   let logKey = $state(0)
+  let rename = $state<ReturnType<typeof RenameDialog>>()
+  let mc = $state<ReturnType<typeof MinecraftControl>>()
+  let overview = $state<McOverview | null>(null)
+  // Minecraft with RCON gets the full player and world controls (#69).
+  let control = $derived(server?.game === 'minecraft' && !!server.console)
 
   let subtitle = $derived.by(() => {
     if (!server) return undefined
@@ -70,21 +80,27 @@
   <PageHeader title={server.name} description={subtitle} back={BACK}>
     {#snippet leading()}<GameIcon game={server!.game} src={artUrl(server!, 'icon')} />{/snippet}
     {#snippet meta()}<ServerStatus server={server!} {pending} />{/snippet}
-    {#snippet actions()}<ServerMenu server={server!} bind:pending onchange={changed} />{/snippet}
+    {#snippet actions()}<ServerMenu server={server!} bind:pending onchange={changed} onrename={() => rename?.open()} />{/snippet}
   </PageHeader>
 
   <div class="layout">
     <div class="side">
       {#if server.address}
-        <Card>
-          <p class="join-label">Join at</p>
-          <p class="join"><code>{server.address}</code></p>
-        </Card>
+        <div class="join-slot">
+          <Card>
+            <p class="join-label">Join at</p>
+            <p class="join"><code>{server.address}</code></p>
+          </Card>
+        </div>
       {/if}
-      <Card><PlayerList {server} /></Card>
+      {#if !control}<Card><PlayerList {server} /></Card>{/if}
+      {#if control && server.state?.running && overview?.live && overview.world}
+        <div class="world-slot"><Card><WorldControls serverId={server.id} world={overview.world} onchanged={() => mc?.load()} /></Card></div>
+      {/if}
       {#if server.state}<Card><ActivityList {server} /></Card>{/if}
     </div>
     <div class="main">
+      {#if control}<div class="players-slot"><MinecraftControl bind:this={mc} bind:overview {server} /></div>{/if}
       {#if server.state}
         <Card padding="none">
           {#key logKey}
@@ -96,6 +112,7 @@
     </div>
   </div>
   {#if server.managed}<RemoveServer {server} />{/if}
+  <RenameDialog bind:this={rename} {server} onrenamed={(s) => live.update({ ...server!, name: s.name })} />
 {/if}
 
 <style>
@@ -126,7 +143,8 @@
   }
 
   .side,
-  .main {
+  .main,
+  .players-slot {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
@@ -136,6 +154,39 @@
   @media (min-width: 56rem) {
     .layout {
       grid-template-columns: 20rem 1fr;
+    }
+  }
+
+  /* Phones: one column, with Minecraft's players right under "Join at"
+     and the world settings after them (they live in different columns on
+     wide screens). */
+  @media (max-width: 55.99rem) {
+    .layout {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .side,
+    .main {
+      display: contents;
+    }
+
+    .join-slot,
+    .players-slot,
+    .world-slot {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+      min-width: 0;
+    }
+
+    .join-slot {
+      order: -2;
+    }
+
+    .players-slot {
+      order: -1;
     }
   }
 </style>

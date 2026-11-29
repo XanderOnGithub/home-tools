@@ -14,6 +14,7 @@ root `AGENTS.md` first; this file is what's specific to games.
 | `players.go` | Who's online: Minecraft over RCON (`list uuids`, falls back to `list`); Valheim's slots over A2S. |
 | `activity.go` | Joins/leaves and Valheim's online players, parsed from the Docker log on demand (#40). |
 | `console.go` | Minecraft console + whitelist over RCON (#41): the routes the Discord bot uses. |
+| `minecraft.go` | Minecraft control (#69): reads ops/whitelist/bans/`server.properties` from the server's folder (#68, never writes), world settings over one RCON login, player actions and world changes as RCON commands, renaming. |
 | `permitted.go` | Valheim's whitelist: edits `permittedlist.txt` in place (atomic replace, comments and file mode kept) (#42). |
 | `art.go` | Server art (#58): covers and icons dropped into `data/games/art/`, looked up per server then per game. |
 | `adapter.go` | Game adapters (#66): `Adapter` (`Info`, `Fields`, `Build`), the `adapters` registry, the field schema the wizard draws, `checkValues` (strict, like JSON bodies). |
@@ -39,6 +40,12 @@ confirm dialog), `server-page` (header + players + log), `player-list`,
 `server-status`, `game-icon`, `activity-list` (joins/leaves by day), `console-view` (Minecraft commands), `log-view` (SSE client), `live-servers` (one
 shared list for every page, polled every 5 s while visible, so moving
 between pages never refetches).
+
+`features/minecraft/` is Minecraft control (#69): `minecraft-control`
+(the Players card: tabs, add box, whitelist switch; owns the overview),
+`player-row` (face, badges, ⋯ actions), `world-controls` (the World card,
+drawn by the server page beside the players), `reason-dialog` (kick/ban).
+`servers/rename-dialog` renames a server (⋯ menu → Rename…).
 
 `features/new-server/` is the New Server wizard (#66): `new-server-page`
 (steps Game → Settings → Review, then progress), `game-picker` (catalog),
@@ -94,7 +101,11 @@ One file per server in `data/games/servers/<id>.json`:
 container: Minecraft's RCON port (needs `enable-rcon=true` and a password
 in `server.properties`, and `rcon_password` here), Valheim's Steam query
 port (game port + 1; only for the slot count, players come from its log).
-`permitted_list` (optional, Valheim) is the game's `permittedlist.txt` as
+`files` (optional, Minecraft) is the folder holding `server.properties`
+as the Home Tools container sees it (#68); servers Home Tools created
+default to `<managed.storage>/data` (the Home Tools app mounts
+`/DATA/AppData` at the same path, read-only). Only read: operators,
+whitelist, bans, the whitelist switch. `permitted_list` (optional, Valheim) is the game's `permittedlist.txt` as
 the Home Tools container sees it: mount the **folder** that holds it (a
 single bind-mounted file can't be replaced atomically), read-write. The
 path must be absolute and end in `permittedlist.txt`, so the API can never
@@ -133,6 +144,10 @@ scene. Official game art is for your own server; it's not in the repo.
 | `POST /api/servers/{id}/console` | Minecraft: `{"command": "say hi"}` → `{"output": "…"}` (§ codes removed; leading `/` fine; no line breaks). 409 = RCON not set up, 502 = game unreachable. |
 | `GET /api/servers/{id}/whitelist` | `{"players": [...]}`: Minecraft names, or Valheim SteamID64s. 409 = not set up (`query` / `permitted_list`). |
 | `PUT` / `DELETE /api/servers/{id}/whitelist/{player}` | Add / remove. Minecraft: `{"output"}` is the game's own answer ("Added Steve to the whitelist", "That player does not exist"); 400 = not a valid username. Valheim: `{player}` is a SteamID64 (400 otherwise); `{"output", "restart_needed": true}`: Valheim reads the list at start. |
+| `GET /api/servers/{id}/minecraft` | Minecraft overview: `files` (folder readable) + `files_hint`, `live` (RCON answered), `whitelist {enabled (null = unknown), players}`, `ops`, `bans` (`null` = unknown: no folder), `world {difficulty, time (-1 = unknown), rules [{key, label, kind, value}]}` while live. Players: `{name, uuid, level, reason, by, since, expires}`. |
+| `POST /api/servers/{id}/players/{player}` | `{"action": "op"\|"deop"\|"whitelist"\|"unwhitelist"\|"ban"\|"pardon"\|"kick"\|"gamemode", "reason"?, "mode"?}` → `{"output"}` (the game's words). Reason: one line, ≤ 100. |
+| `POST /api/servers/{id}/minecraft` | Exactly one of `{"whitelist": bool}`, `{"difficulty"}`, `{"time": "day"\|"noon"\|"night"\|"midnight"}`, `{"weather": "clear"\|"rain"\|"thunder"}`, `{"rule": {key, value}}` (only the rules in `mcRules`), `{"save": true}` → `{"output"}`. |
+| `PUT /api/servers/{id}/name` | `{"name"}` (1–40 characters): Home Tools' name only; answers with the view. |
 | `GET /api/catalog` | Games that can be created, each with its fields (`key, label, kind, default, options, min, max, advanced, …`), and `ready`/`reason`/`storage`. |
 | `POST /api/deploy/check` | `{game, values}` → `{server_id, rows}` for the review step; ZimaOS validates it (dry run). 400 = a setting (message says which) or ZimaOS refused (e.g. port in use); 502 = ZimaOS failed; 503 = creating is off. |
 | `POST /api/deploy` | Same body; 202 + a job `{id, server_id, steps[{label, state, detail}], done, error}`. |
@@ -185,5 +200,9 @@ Routing is by Host header (`internal/hostroute`): call
   sent as `application/yaml`. Verified against the published OpenAPI spec
   and CasaOS's source, not yet against a real ZimaOS: if an install is
   refused, ZimaOS's message is shown as is.
-- **Later (scope, not built):** a server config editor, adoption of
-  existing servers, files, backups (spec phases 2–4).
+- **Never write a game's files to change it while it runs**: Minecraft
+  keeps ops/whitelist/bans in memory and overwrites the files. Changes go
+  through RCON (#69); the game saves the files itself.
+- **Later (scope, not built):** plugins and mods (Modrinth), a
+  server.properties editor, datapacks and resource packs, then Valheim,
+  then more games (root AGENTS.md §5).

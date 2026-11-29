@@ -52,6 +52,11 @@ func Register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer
 	mux.HandleFunc("GET /api/servers/{id}/whitelist", h.getWhitelist)
 	mux.HandleFunc("PUT /api/servers/{id}/whitelist/{player}", h.putWhitelist)
 	mux.HandleFunc("DELETE /api/servers/{id}/whitelist/{player}", h.deleteWhitelist)
+	// Minecraft control (minecraft.go, #69): lists, world, player actions.
+	mux.HandleFunc("GET /api/servers/{id}/minecraft", h.getMinecraft)
+	mux.HandleFunc("POST /api/servers/{id}/minecraft", h.postWorld)
+	mux.HandleFunc("POST /api/servers/{id}/players/{player}", h.postPlayer)
+	mux.HandleFunc("PUT /api/servers/{id}/name", h.putName)
 	// Creating and removing servers through ZimaOS (manage.go, #66).
 	mux.HandleFunc("GET /api/catalog", h.getCatalog)
 	mux.HandleFunc("POST /api/deploy/check", h.postCheck)
