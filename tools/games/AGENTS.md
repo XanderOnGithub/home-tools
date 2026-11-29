@@ -16,6 +16,12 @@ root `AGENTS.md` first; this file is what's specific to games.
 | `console.go` | Minecraft console + whitelist over RCON (#41): the routes the Discord bot uses. |
 | `permitted.go` | Valheim's whitelist: edits `permittedlist.txt` in place (atomic replace, comments and file mode kept) (#42). |
 | `art.go` | Server art (#58): covers and icons dropped into `data/games/art/`, looked up per server then per game. |
+| `adapter.go` | Game adapters (#65): `Adapter` (`Info`, `Fields`, `Build`), the `adapters` registry, the field schema the wizard draws, `checkValues` (strict, like JSON bodies). |
+| `adapter_minecraft.go`, `adapter_valheim.go` | One per game: catalog entry, settings, the container they become (`itzg/minecraft-server`, `lloesche/valheim-server`), the log line that means "ready". |
+| `zimaos.go` | ZimaOS app API client (sign-in, list/install/uninstall apps); the endpoint list is in its doc comment. |
+| `deploy.go` | `Deployer`: checks a request (fields, game rules, names, ports), writes the compose file (JSON = YAML), installs it, registers the server, waits until it runs and is ready; removing. |
+| `manage.go` | HTTP routes for the catalog, check, deploy jobs, discovery and removing. |
+| `audit.go` | `audit.jsonl`: one line per management action. |
 | `heads.go` | Minecraft faces: Mojang profile → skin → 8×8 face + hat, cached. |
 | `rcon.go` | Minecraft RCON client (Source RCON protocol over TCP). |
 | `a2s.go` | Steam A2S query client (UDP), as Valheim answers it. |
@@ -33,6 +39,46 @@ confirm dialog), `server-page` (header + players + log), `player-list`,
 `server-status`, `game-icon`, `activity-list` (joins/leaves by day), `console-view` (Minecraft commands), `log-view` (SSE client), `live-servers` (one
 shared list for every page, polled every 5 s while visible, so moving
 between pages never refetches).
+
+`features/new-server/` is the New Server wizard (#65): `new-server-page`
+(steps Game → Settings → Review, then progress), `game-picker` (catalog),
+`settings-form` (drawn from the adapter's fields; "Advanced" closed),
+`deploy-progress`, `remove-server` (server page, managed servers only),
+`found-on-zimaos` (discovery list on the home page).
+
+## Creating servers (decision #65)
+Home Tools installs new servers as **ZimaOS apps** through ZimaOS's app
+API (`zimaos.go`), so they stay visible and manageable on the ZimaOS
+dashboard; Docker (through the proxy) is still how it watches and
+starts/stops them. Environment (all in `deploy/zimaos-home-tools.yaml`):
+
+| Variable | Default | |
+|---|---|---|
+| `ZIMAOS_USERNAME`, `ZIMAOS_PASSWORD` | (none: creating is off) | a ZimaOS dashboard account |
+| `ZIMAOS_URL` | `http://host.docker.internal` | needs `extra_hosts: host.docker.internal:host-gateway` |
+| `GAMES_STORAGE` | `/DATA/AppData` | new servers' files: `<storage>/<id>/…` (ZimaOS's own app folder) |
+| `GAMES_ADDRESS` | (none) | what players type; shown as "Join at" |
+
+Rules that keep it safe without logins (#10):
+- Browsers send `{game, values}` only. The compose file is built here from
+  the adapter: fixed image, ports from number fields (1024–65535), bind
+  mounts only under `GAMES_STORAGE/<id>`. Unknown setting keys are refused.
+- IDs come from the name (`slug`), never reuse an existing server, ZimaOS
+  app or container name; ports are checked against managed servers here and
+  against every ZimaOS app by ZimaOS (`check_port_conflict`).
+- New Minecraft servers get a random RCON password (stored like any
+  `rcon_password`) and `query: host.docker.internal:<rcon port>`.
+- Removing needs the server's exact name in the body; files are kept unless
+  `delete_files` (ZimaOS's `delete_config_folder`, which deletes
+  `/DATA/AppData/<app>`). The server file is archived, not deleted (#16).
+- Servers are registered right after ZimaOS accepts the app, before the
+  image download, so a restart of Home Tools mid-way never loses one.
+
+**Adding a game:** write `adapter_<game>.go` (an `Adapter`), add it to
+`adapters`, add its `Game` constant to `AllGames`, and a cover/icon in the
+UI (`game-cover`, `game-icon`). Players, console and whitelist are still
+per-game code in `handlers.go`/`players.go` until adoption (phase 2)
+moves them into adapters as optional capability interfaces.
 
 ## Configuration
 One file per server in `data/games/servers/<id>.json`:
@@ -86,6 +132,13 @@ scene. Official game art is for your own server; it's not in the repo.
 | `POST /api/servers/{id}/console` | Minecraft: `{"command": "say hi"}` → `{"output": "…"}` (§ codes removed; leading `/` fine; no line breaks). 409 = RCON not set up, 502 = game unreachable. |
 | `GET /api/servers/{id}/whitelist` | `{"players": [...]}`: Minecraft names, or Valheim SteamID64s. 409 = not set up (`query` / `permitted_list`). |
 | `PUT` / `DELETE /api/servers/{id}/whitelist/{player}` | Add / remove. Minecraft: `{"output"}` is the game's own answer ("Added Steve to the whitelist", "That player does not exist"); 400 = not a valid username. Valheim: `{player}` is a SteamID64 (400 otherwise); `{"output", "restart_needed": true}`: Valheim reads the list at start. |
+| `GET /api/catalog` | Games that can be created, each with its fields (`key, label, kind, default, options, min, max, advanced, …`), and `ready`/`reason`/`storage`. |
+| `POST /api/deploy/check` | `{game, values}` → `{server_id, rows}` for the review step; ZimaOS validates it (dry run). 400 = a setting (message says which) or ZimaOS refused (e.g. port in use); 502 = ZimaOS failed; 503 = creating is off. |
+| `POST /api/deploy` | Same body; 202 + a job `{id, server_id, steps[{label, state, detail}], done, error}`. |
+| `GET /api/deploy/{job}` | The job's progress (kept in memory for an hour after it finishes). |
+| `GET /api/discovered` | ZimaOS apps running a known game image that Home Tools doesn't manage (`[]` without ZimaOS). Read-only. |
+| `DELETE /api/servers/{id}` | `{"confirm": "<exact name>", "delete_files": false}` → 204. Only servers with `managed`. |
+| `GET /api/servers/{id}/audit` | Its last 50 audit entries, newest first. |
 | `GET /api/servers/{id}/logs` | Server-Sent Events: the last 200 lines, then live. `data:` = one line; `event: end` = the container stopped; `event: failure` = a message. |
 
 ## For the Discord bot (#41, #42)
@@ -125,4 +178,11 @@ Routing is by Host header (`internal/hostroute`): call
   from the server, never from browsers. Offline-mode servers get no heads.
 - **RCON is a password-protected admin port:** reachable from the LAN is
   fine, never forward it on the router.
-- **Later (scope, not built):** a server config editor.
+- **ZimaOS API is CasaOS's**: login token in `Authorization` as is (no
+  "Bearer"), 3 h, re-signed-in on a 401. Install/uninstall return before
+  the work is done (the deployer polls Docker). Compose bodies are JSON
+  sent as `application/yaml`. Verified against the published OpenAPI spec
+  and CasaOS's source, not yet against a real ZimaOS: if an install is
+  refused, ZimaOS's message is shown as is.
+- **Later (scope, not built):** a server config editor, adoption of
+  existing servers, files, backups (spec phases 2–4).

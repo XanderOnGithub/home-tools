@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/XanderOnGithub/home-tools/internal/jsonfile"
 )
@@ -34,6 +35,19 @@ type Server struct {
 	// "/valheim/config/adminlist/permittedlist.txt". Empty = no whitelist.
 	PermittedList string `json:"permitted_list,omitempty"`
 	Archived      bool   `json:"archived,omitempty"`
+	// Managed is set for servers Home Tools created (decision #65): which
+	// ZimaOS app it is and how it was set up. Servers added by hand have none.
+	Managed *Managed `json:"managed,omitempty"`
+}
+
+// Managed is what Home Tools knows about a server it created.
+type Managed struct {
+	App       string    `json:"app"`     // the ZimaOS app's ID (= the compose project name)
+	Storage   string    `json:"storage"` // its folder on the server, e.g. /DATA/AppData/summercraft
+	Image     string    `json:"image"`
+	Ports     []Port    `json:"ports"`
+	Settings  Values    `json:"settings"` // what the wizard chose, without passwords
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Game says what's running, for icons now and game-specific features
@@ -76,6 +90,8 @@ func (s Server) Validate() error {
 		return fmt.Errorf("%w server %s: Minecraft's query (RCON) needs rcon_password", ErrInvalid, s.ID)
 	case s.Game != GameMinecraft && s.RCONPassword != "":
 		return fmt.Errorf("%w server %s: rcon_password is only for Minecraft", ErrInvalid, s.ID)
+	case s.Managed != nil && (!jsonfile.ValidID(s.Managed.App) || !filepath.IsAbs(s.Managed.Storage)):
+		return fmt.Errorf("%w server %s: managed needs an app ID and an absolute storage folder", ErrInvalid, s.ID)
 	case s.PermittedList != "" && s.Game != GameValheim:
 		return fmt.Errorf("%w server %s: permitted_list is only for Valheim", ErrInvalid, s.ID)
 	// The app rewrites this file, so it must be exactly Valheim's list: an

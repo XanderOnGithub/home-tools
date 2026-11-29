@@ -58,6 +58,7 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request, srv Server, comma
 	ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
 	defer cancel()
 	out, err := rconRun(ctx, srv.Query, srv.RCONPassword, command)
+	h.audit().Record("command", srv.ID, err == nil, command)
 	if err != nil {
 		h.log.Warn("rcon command", "server", srv.ID, "command", command, "err", err)
 		httpx.WriteError(w, http.StatusBadGateway, "couldn't reach the game's console; is it running?")
