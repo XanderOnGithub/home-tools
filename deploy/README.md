@@ -74,6 +74,25 @@ Once, over SSH and in ZimaOS:
 7. Check: `https://games.<domain>` shows both servers as Running or
    Stopped (not "Unavailable"), and a server's page shows its live log.
 
+### Creating servers from Home Tools (decision #65)
+"New server" installs Minecraft or Valheim servers as ZimaOS apps through
+ZimaOS's own app API (the one its dashboard uses). Once:
+1. In the Home Tools app's settings on ZimaOS, fill in `ZIMAOS_USERNAME`
+   and `ZIMAOS_PASSWORD` (your dashboard sign-in) and `GAMES_ADDRESS`
+   (the server's LAN IP), and make sure it has
+   `extra_hosts: host.docker.internal:host-gateway` (in
+   `zimaos-home-tools.yaml`). Save; it restarts.
+2. Check: `https://games.<domain>/new` shows the games, not "Creating
+   servers is off". The log says `zimaos=true` at startup.
+3. Create a test server. It appears on the ZimaOS dashboard as an app,
+   with its files in `/DATA/AppData/<server>`; the wizard follows it until
+   players can join (the first start downloads the game: minutes).
+4. Forward only the game port on your router if friends outside your home
+   should join; never the admin (RCON) port.
+
+What gets recorded: `games/audit.jsonl` in the data folder, one line per
+create, remove, start, stop, restart and console command.
+
 ## Discord bot
 Once:
 1. <https://discord.com/developers/applications> → New Application (the
