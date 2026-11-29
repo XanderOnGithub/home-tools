@@ -14,6 +14,7 @@
   import { Skeleton, SkeletonGroup } from '@home-tools/ui/components/skeleton'
   import { ServerCard } from '@/features/servers/server-card'
   import { liveServers } from '@/features/servers/live-servers'
+  import { BrokenServers } from '@/features/servers/broken-servers'
   import { NowPlaying } from '@/features/servers/now-playing'
   import { FoundOnZimaOS } from '@/features/new-server/found-on-zimaos'
 
@@ -46,6 +47,8 @@
     </a>
   {/snippet}
 </PageHeader>
+
+<BrokenServers />
 
 {#if live.status === 'error'}
   <LoadError what="the servers" onretry={live.load} />

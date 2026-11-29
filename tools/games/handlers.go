@@ -31,17 +31,32 @@ type handlers struct {
 	busy   busy       // servers with a start/stop/restart running
 	lists  sync.Mutex // serializes edits to Valheim's permitted lists
 	deploy *Deployer  // creating and removing servers; nil = off
+	// Plugins, mods, settings (#70): Modrinth client, changes in progress.
+	modrinth *Modrinth
+	content  contentState
 }
 
 // Register mounts the games API on mux. docker may be nil: servers are
 // still listed and editable, but show as unavailable. deploy may be nil:
 // creating and removing servers is then off (decision #66).
 func Register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer, log *slog.Logger) {
-	h := &handlers{store: store, docker: docker, log: log, heads: newHeads(), deploy: deploy}
+	register(mux, store, docker, deploy, log, NewModrinth())
+}
+
+// register is Register with the Modrinth client given (tests use a fake).
+func register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer, log *slog.Logger, modrinth *Modrinth) {
+	h := &handlers{store: store, docker: docker, log: log, heads: newHeads(), deploy: deploy, modrinth: modrinth}
 	if deploy != nil {
 		deploy.store, deploy.docker, deploy.log = store, docker, log
 	}
+	for _, b := range store.Broken() {
+		log.Error("games: server file skipped", "file", b.File, "err", b.Error)
+	}
 	mux.HandleFunc("GET /api/servers", h.getServers)
+	// Server files that didn't load (typos made by hand); the page shows them.
+	mux.HandleFunc("GET /api/broken-servers", func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteJSON(w, http.StatusOK, store.Broken())
+	})
 	mux.HandleFunc("PUT /api/servers/{id}", h.putServer)
 	mux.HandleFunc("POST /api/servers/{id}/{action}", h.postAction)
 	mux.HandleFunc("GET /api/servers/{id}/logs", h.getLogs)
@@ -57,6 +72,17 @@ func Register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer
 	mux.HandleFunc("POST /api/servers/{id}/minecraft", h.postWorld)
 	mux.HandleFunc("POST /api/servers/{id}/players/{player}", h.postPlayer)
 	mux.HandleFunc("PUT /api/servers/{id}/name", h.putName)
+	// Plugins, mods, datapacks, resource pack, server.properties (#70).
+	mux.HandleFunc("GET /api/servers/{id}/content", h.getContent)
+	mux.HandleFunc("GET /api/servers/{id}/content/search", h.getContentSearch)
+	mux.HandleFunc("POST /api/servers/{id}/content", h.postContent)
+	mux.HandleFunc("POST /api/servers/{id}/content/update", h.postContentUpdate)
+	mux.HandleFunc("DELETE /api/servers/{id}/content", h.deleteContent)
+	mux.HandleFunc("GET /api/servers/{id}/properties", h.getProperties)
+	mux.HandleFunc("PUT /api/servers/{id}/properties", h.putProperties)
+	mux.HandleFunc("GET /api/servers/{id}/backups", h.getBackups)
+	mux.HandleFunc("POST /api/servers/{id}/backups/{backup}/restore", h.postRestore)
+	mux.HandleFunc("GET /api/modrinth/icon", h.getModrinthIcon)
 	// Creating and removing servers through ZimaOS (manage.go, #66).
 	mux.HandleFunc("GET /api/catalog", h.getCatalog)
 	mux.HandleFunc("POST /api/deploy/check", h.postCheck)

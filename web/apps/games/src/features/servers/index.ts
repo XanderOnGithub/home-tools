@@ -42,6 +42,15 @@ export type Action = 'start' | 'stop' | 'restart'
 
 export const GAMES: Record<Game, string> = { minecraft: 'Minecraft', valheim: 'Valheim' }
 
+/** A server file that didn't load at startup (a typo made by hand). */
+export interface BrokenServer {
+  file: string
+  error: string
+}
+
+/** Server files Home Tools skipped at startup; [] when all loaded. */
+export const getBrokenServers = () => api.get<BrokenServer[]>('/api/broken-servers')
+
 /** Every server with its live state, archived included. */
 export const getServers = () => api.get<Server[]>('/api/servers')
 

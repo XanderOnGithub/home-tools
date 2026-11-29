@@ -116,6 +116,9 @@ func (d *Deployer) prepare(ctx context.Context, req Request) (plan, error) {
 		taken[strings.ToLower(s.ID)] = true
 		taken[strings.ToLower(s.Container)] = true
 	}
+	for _, b := range d.store.Broken() { // never write over a file being fixed
+		taken[strings.ToLower(strings.TrimSuffix(b.File, ".json"))] = true
+	}
 	id := freeID(slug(values.Str(keyName), string(req.Game)), taken)
 
 	// Ports: none twice in this server, none used by another server Home

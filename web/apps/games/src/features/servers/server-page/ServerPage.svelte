@@ -25,9 +25,12 @@
   import { MinecraftControl } from '@/features/minecraft/minecraft-control'
   import { WorldControls } from '@/features/minecraft/world-controls'
   import type { McOverview } from '@/features/minecraft'
+  import { ServerTabs } from '@/features/addons/server-tabs'
+  import { AddonsPage } from '@/features/addons/addons-page'
+  import { SettingsPage } from '@/features/addons/settings-page'
   import { RenameDialog } from '@/features/servers/rename-dialog'
 
-  let { id }: { id: string } = $props()
+  let { id, section = 'overview' }: { id: string; section?: 'overview' | 'addons' | 'settings' } = $props()
 
   const live = liveServers()
   let server = $derived(live.servers.find((s) => s.id === id))
@@ -83,6 +86,13 @@
     {#snippet actions()}<ServerMenu server={server!} bind:pending onchange={changed} onrename={() => rename?.open()} />{/snippet}
   </PageHeader>
 
+  {#if server.game === 'minecraft'}<ServerTabs {id} current={section} />{/if}
+
+  {#if server.game === 'minecraft' && section === 'addons'}
+    <AddonsPage {server} />
+  {:else if server.game === 'minecraft' && section === 'settings'}
+    <SettingsPage {server} />
+  {:else}
   <div class="layout">
     <div class="side">
       {#if server.address}
@@ -112,6 +122,7 @@
     </div>
   </div>
   {#if server.managed}<RemoveServer {server} />{/if}
+  {/if}
   <RenameDialog bind:this={rename} {server} onrenamed={(s) => live.update({ ...server!, name: s.name })} />
 {/if}
 
