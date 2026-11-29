@@ -15,6 +15,7 @@
   import { ServerCard } from '@/features/servers/server-card'
   import { liveServers } from '@/features/servers/live-servers'
   import { NowPlaying } from '@/features/servers/now-playing'
+  import { FoundOnZimaOS } from '@/features/new-server/found-on-zimaos'
 
   const live = liveServers()
   let shown = $derived(live.servers.filter((s) => !s.archived))
@@ -37,7 +38,14 @@
   })
 </script>
 
-<PageHeader title="Servers" description={summary} />
+<PageHeader title="Servers" description={summary}>
+  {#snippet actions()}
+    <a class="btn btn-primary" href="/new">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14" /></svg>
+      New server
+    </a>
+  {/snippet}
+</PageHeader>
 
 {#if live.status === 'error'}
   <LoadError what="the servers" onretry={live.load} />
@@ -60,8 +68,11 @@
   <EmptyState
     icon="M4 4h16v7H4z M4 13h16v7H4z M8 7.5h.01 M8 16.5h.01"
     title="No servers yet"
-    description="Add one file per server in games/servers/ in the data folder (see deploy/README.md), then restart Home Tools."
-  />
+    description="Create one here and Home Tools sets it up on ZimaOS for you."
+  >
+    {#snippet action()}<a class="btn btn-primary" href="/new">New server</a>{/snippet}
+  </EmptyState>
+  <FoundOnZimaOS />
 {:else}
   {#if sharedError}
     <div class="banner">
@@ -78,9 +89,19 @@
     </div>
     <NowPlaying servers={shown} />
   </div>
+  <FoundOnZimaOS />
 {/if}
 
 <style>
+  .btn svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+
   /* Phones: covers, then who's playing. Wide screens: side by side. */
   .layout {
     display: grid;
