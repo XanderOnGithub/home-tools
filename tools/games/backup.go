@@ -182,7 +182,7 @@ func (h *handlers) getBackups(w http.ResponseWriter, r *http.Request) {
 // postRestore puts a backup back: saved files return, added ones are
 // taken out again. Applies on the next restart, like every change.
 func (h *handlers) postRestore(w http.ResponseWriter, r *http.Request) {
-	srv, dir, ok := h.mcServer(w, r)
+	srv, dir, ok := h.filesServer(w, r)
 	if !ok {
 		return
 	}
@@ -210,6 +210,12 @@ func (h *handlers) postRestore(w http.ResponseWriter, r *http.Request) {
 		for _, rel := range m.Added {
 			if err := b.remove(filepath.Join(dir, rel)); err != nil {
 				return nil, err
+			}
+			// Folders the change made (a mod's) go again once empty.
+			for d := filepath.Dir(filepath.Join(dir, rel)); d != dir && strings.HasPrefix(d, dir+string(filepath.Separator)); d = filepath.Dir(d) {
+				if os.Remove(d) != nil {
+					break
+				}
 			}
 		}
 		return []string{"Undid “" + m.Label + "”"}, nil

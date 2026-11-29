@@ -111,6 +111,7 @@ type fakeZima struct {
 	installs   []string // compose bodies of real installs
 	dryRuns    int
 	uninstalls []string // "id?query"
+	applies    []string // "id body" of settings changes (PUT)
 	apps       string   // JSON of data for GET compose
 	expire     bool
 	refuse     string // install answers 400 with this message
@@ -173,6 +174,16 @@ func (f *fakeZima) server(t *testing.T) *ZimaOS {
 		} else {
 			f.installs = append(f.installs, string(body))
 		}
+		w.Write([]byte(`{"message":"ok"}`))
+	})
+	mux.HandleFunc("PUT /v2/app_management/compose/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.applies = append(f.applies, r.PathValue("id")+" "+string(body))
+		f.mu.Unlock()
 		w.Write([]byte(`{"message":"ok"}`))
 	})
 	mux.HandleFunc("DELETE /v2/app_management/compose/{id}", func(w http.ResponseWriter, r *http.Request) {

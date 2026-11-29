@@ -93,7 +93,7 @@ func (l permittedList) bytes() []byte {
 func (h *handlers) editPermitted(srv Server, id string, add bool) (commandResult, error) {
 	h.lists.Lock()
 	defer h.lists.Unlock()
-	l, perm, err := readPermitted(srv.PermittedList)
+	l, perm, err := readPermitted(permittedPath(srv))
 	if err != nil {
 		return commandResult{}, err
 	}
@@ -117,7 +117,7 @@ func (h *handlers) editPermitted(srv Server, id string, add bool) (commandResult
 		}
 		l.lines = kept
 	}
-	if err := jsonfile.WriteFile(srv.PermittedList, l.bytes(), perm); err != nil {
+	if err := jsonfile.WriteFile(permittedPath(srv), l.bytes(), perm); err != nil {
 		return commandResult{}, err
 	}
 	h.log.Info("valheim permitted list", "server", srv.ID, "player", id, "add", add)
@@ -130,8 +130,8 @@ func (h *handlers) editPermitted(srv Server, id string, add bool) (commandResult
 // permittedServer looks up {id} and checks it's a Valheim server with a
 // permitted list set up, answering the error itself when it isn't.
 func (h *handlers) permittedServer(w http.ResponseWriter, srv Server) bool {
-	if srv.PermittedList == "" {
-		httpx.WriteError(w, http.StatusConflict, "the whitelist isn't set up for this server (permitted_list)")
+	if permittedPath(srv) == "" {
+		httpx.WriteError(w, http.StatusConflict, "the whitelist isn't set up for this server (files or permitted_list)")
 		return false
 	}
 	return true

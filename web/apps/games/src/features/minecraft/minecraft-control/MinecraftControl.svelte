@@ -332,7 +332,7 @@
   .count {
     min-width: 1.25rem;
     padding: 0 0.375rem;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-full);
     background: var(--color-surface-sunken);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;

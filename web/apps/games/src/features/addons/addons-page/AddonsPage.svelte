@@ -484,7 +484,7 @@
   .dot {
     min-width: 1.25rem;
     padding: 0 0.375rem;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-full);
     background: var(--color-accent);
     color: var(--color-on-accent);
     font-size: var(--text-xs);
@@ -493,7 +493,7 @@
 
   .platform {
     padding: var(--space-1) var(--space-3);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-full);
     background: var(--color-surface-sunken);
     color: var(--color-text-muted);
     font-size: var(--text-sm);

@@ -1,15 +1,20 @@
 <!--
-  A Minecraft server's sections, under its header: Overview (players,
-  world, log), Add-ons (plugins or mods, datapacks, resource pack) and
-  Settings (server.properties). Plain links, so each has its own address.
+  A server's sections, under its header: Overview (players, world, log),
+  Add-ons (Minecraft: plugins or mods, datapacks, resource pack; Valheim:
+  mods) and Settings (server.properties; Valheim: the app's settings,
+  worlds). Plain links, so each has its own address.
 -->
 <script lang="ts">
-  let { id, current }: { id: string; current: 'overview' | 'addons' | 'settings' } = $props()
+  let {
+    id,
+    current,
+    addons = 'Add-ons',
+  }: { id: string; current: 'overview' | 'addons' | 'settings'; addons?: string } = $props()
 
   let base = $derived(`/servers/${encodeURIComponent(id)}`)
   let tabs = $derived([
     { id: 'overview', label: 'Overview', href: base },
-    { id: 'addons', label: 'Add-ons', href: `${base}/addons` },
+    { id: 'addons', label: addons, href: `${base}/addons` },
     { id: 'settings', label: 'Settings', href: `${base}/settings` },
   ])
 </script>

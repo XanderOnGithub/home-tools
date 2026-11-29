@@ -28,6 +28,9 @@
   import { ServerTabs } from '@/features/addons/server-tabs'
   import { AddonsPage } from '@/features/addons/addons-page'
   import { SettingsPage } from '@/features/addons/settings-page'
+  import { ValheimPlayers } from '@/features/valheim/valheim-players'
+  import { ModsPage } from '@/features/valheim/mods-page'
+  import { ValheimSettings } from '@/features/valheim/valheim-settings'
   import { RenameDialog } from '@/features/servers/rename-dialog'
 
   let { id, section = 'overview' }: { id: string; section?: 'overview' | 'addons' | 'settings' } = $props()
@@ -87,11 +90,16 @@
   </PageHeader>
 
   {#if server.game === 'minecraft'}<ServerTabs {id} current={section} />{/if}
+  {#if server.game === 'valheim'}<ServerTabs {id} current={section} addons="Mods" />{/if}
 
   {#if server.game === 'minecraft' && section === 'addons'}
     <AddonsPage {server} />
   {:else if server.game === 'minecraft' && section === 'settings'}
     <SettingsPage {server} />
+  {:else if server.game === 'valheim' && section === 'addons'}
+    <ModsPage {server} />
+  {:else if server.game === 'valheim' && section === 'settings'}
+    <ValheimSettings {server} />
   {:else}
   <div class="layout">
     <div class="side">
@@ -111,6 +119,7 @@
     </div>
     <div class="main">
       {#if control}<div class="players-slot"><MinecraftControl bind:this={mc} bind:overview {server} /></div>{/if}
+      {#if server.game === 'valheim'}<div class="players-slot"><ValheimPlayers {server} /></div>{/if}
       {#if server.state}
         <Card padding="none">
           {#key logKey}

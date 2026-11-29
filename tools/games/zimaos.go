@@ -24,6 +24,7 @@ import (
 //	POST   /v2/app_management/compose            install from a compose file (application/yaml)
 //	       ?dry_run=true                         only validate
 //	       ?check_port_conflict=true             refuse ports another app uses
+//	PUT    /v2/app_management/compose/{id}       apply new settings (recreates the containers)
 //	DELETE /v2/app_management/compose/{id}       uninstall
 //	       ?delete_config_folder=false           keep the app's data folder
 //
@@ -72,6 +73,9 @@ type ZimaApp struct {
 	Status string // "running", "exited", …
 	// Services: each container's name and image.
 	Services []ZimaService
+	// Compose is the app's compose project as ZimaOS sent it (JSON), for
+	// changing its settings (appsettings.go).
+	Compose json.RawMessage
 }
 
 type ZimaService struct {
@@ -96,7 +100,7 @@ func (z *ZimaOS) Apps(ctx context.Context) ([]ZimaApp, error) {
 	}
 	out := make([]ZimaApp, 0, len(body.Data))
 	for id, app := range body.Data {
-		a := ZimaApp{ID: id, Status: app.Status, Services: composeServices(app.Compose)}
+		a := ZimaApp{ID: id, Status: app.Status, Services: composeServices(app.Compose), Compose: app.Compose}
 		a.Title = app.StoreInfo.Title["custom"]
 		if a.Title == "" {
 			a.Title = app.StoreInfo.Title["en_us"]
@@ -147,6 +151,12 @@ func composeServices(raw json.RawMessage) []ZimaService {
 func (z *ZimaOS) Install(ctx context.Context, compose []byte, dryRun bool) error {
 	q := url.Values{"dry_run": {fmt.Sprint(dryRun)}, "check_port_conflict": {"true"}}
 	return z.call(ctx, http.MethodPost, "/v2/app_management/compose?"+q.Encode(), "application/yaml", compose, nil)
+}
+
+// Apply replaces an installed app's compose project (its settings).
+// ZimaOS recreates the app's containers right away: a restart.
+func (z *ZimaOS) Apply(ctx context.Context, id string, compose []byte) error {
+	return z.call(ctx, http.MethodPut, "/v2/app_management/compose/"+url.PathEscape(id), "application/yaml", compose, nil)
 }
 
 // Uninstall removes the app; deleteData also deletes its data folder.
