@@ -1,6 +1,6 @@
 <!--
   Step 2 of New server: the game's settings, drawn from the fields its
-  adapter describes (decision #65), so a new game needs no new form. The
+  adapter describes (decision #66), so a new game needs no new form. The
   everyday ones come first; ports, memory and the rest sit under
   "Advanced", closed, with defaults that work. Inputs by kind: text,
   password, number (with its unit), a switch for on/off, and a select;

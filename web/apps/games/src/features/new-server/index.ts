@@ -1,5 +1,5 @@
 // Creating and removing servers as ZimaOS apps (Go: games/manage.go and
-// deploy.go, decision #65). The browser only ever sends a game and its
+// deploy.go, decision #66). The browser only ever sends a game and its
 // settings; the server builds the container from the game's adapter.
 import { api } from '@home-tools/ui/api'
 import type { Game } from '@/features/servers'

@@ -16,7 +16,7 @@ root `AGENTS.md` first; this file is what's specific to games.
 | `console.go` | Minecraft console + whitelist over RCON (#41): the routes the Discord bot uses. |
 | `permitted.go` | Valheim's whitelist: edits `permittedlist.txt` in place (atomic replace, comments and file mode kept) (#42). |
 | `art.go` | Server art (#58): covers and icons dropped into `data/games/art/`, looked up per server then per game. |
-| `adapter.go` | Game adapters (#65): `Adapter` (`Info`, `Fields`, `Build`), the `adapters` registry, the field schema the wizard draws, `checkValues` (strict, like JSON bodies). |
+| `adapter.go` | Game adapters (#66): `Adapter` (`Info`, `Fields`, `Build`), the `adapters` registry, the field schema the wizard draws, `checkValues` (strict, like JSON bodies). |
 | `adapter_minecraft.go`, `adapter_valheim.go` | One per game: catalog entry, settings, the container they become (`itzg/minecraft-server`, `lloesche/valheim-server`), the log line that means "ready". |
 | `zimaos.go` | ZimaOS app API client (sign-in, list/install/uninstall apps); the endpoint list is in its doc comment. |
 | `deploy.go` | `Deployer`: checks a request (fields, game rules, names, ports), writes the compose file (JSON = YAML), installs it, registers the server, waits until it runs and is ready; removing. |
@@ -40,13 +40,13 @@ confirm dialog), `server-page` (header + players + log), `player-list`,
 shared list for every page, polled every 5 s while visible, so moving
 between pages never refetches).
 
-`features/new-server/` is the New Server wizard (#65): `new-server-page`
+`features/new-server/` is the New Server wizard (#66): `new-server-page`
 (steps Game → Settings → Review, then progress), `game-picker` (catalog),
 `settings-form` (drawn from the adapter's fields; "Advanced" closed),
 `deploy-progress`, `remove-server` (server page, managed servers only),
 `found-on-zimaos` (discovery list on the home page).
 
-## Creating servers (decision #65)
+## Creating servers (decision #66)
 Home Tools installs new servers as **ZimaOS apps** through ZimaOS's app
 API (`zimaos.go`), so they stay visible and manageable on the ZimaOS
 dashboard; Docker (through the proxy) is still how it watches and

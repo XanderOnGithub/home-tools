@@ -11,7 +11,7 @@ import (
 	"github.com/XanderOnGithub/home-tools/internal/httpx"
 )
 
-// Routes for creating and removing servers (decision #65). Like the rest of
+// Routes for creating and removing servers (decision #66). Like the rest of
 // the API there's no login (#10); what keeps this safe is that browsers
 // only ever choose a game and its settings (see Deployer), the
 // cross-site check in httpx.Secure, and the confirmation removing needs.

@@ -35,7 +35,7 @@ type handlers struct {
 
 // Register mounts the games API on mux. docker may be nil: servers are
 // still listed and editable, but show as unavailable. deploy may be nil:
-// creating and removing servers is then off (decision #65).
+// creating and removing servers is then off (decision #66).
 func Register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer, log *slog.Logger) {
 	h := &handlers{store: store, docker: docker, log: log, heads: newHeads(), deploy: deploy}
 	if deploy != nil {
@@ -52,7 +52,7 @@ func Register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer
 	mux.HandleFunc("GET /api/servers/{id}/whitelist", h.getWhitelist)
 	mux.HandleFunc("PUT /api/servers/{id}/whitelist/{player}", h.putWhitelist)
 	mux.HandleFunc("DELETE /api/servers/{id}/whitelist/{player}", h.deleteWhitelist)
-	// Creating and removing servers through ZimaOS (manage.go, #65).
+	// Creating and removing servers through ZimaOS (manage.go, #66).
 	mux.HandleFunc("GET /api/catalog", h.getCatalog)
 	mux.HandleFunc("POST /api/deploy/check", h.postCheck)
 	mux.HandleFunc("POST /api/deploy", h.postDeploy)
@@ -81,7 +81,7 @@ type serverView struct {
 	Whitelist    bool      `json:"whitelist,omitempty"` // the whitelist routes work (RCON, or Valheim's permitted list)
 	Busy         Action    `json:"busy,omitempty"`      // a start/stop/restart is running right now
 	Art          []ArtKind `json:"art,omitempty"`       // pictures in data/games/art (#58): "cover", "icon"
-	// Managed: Home Tools created it (#65), so it can remove it.
+	// Managed: Home Tools created it (#66), so it can remove it.
 	Managed bool   `json:"managed,omitempty"`
 	Version string `json:"version,omitempty"` // as chosen when created ("LATEST", "1.21.4")
 	Address string `json:"address,omitempty"` // what players type to join, "192.168.1.5:25565"

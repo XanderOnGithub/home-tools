@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Audit is the history of management actions (decision #65): creating and
+// Audit is the history of management actions (decision #66): creating and
 // removing servers, starting, stopping, restarting and console commands.
 // One JSON object per line in games/audit.jsonl, appended and synced, so
 // it's plain text the owner can read, and a crash loses at most the line

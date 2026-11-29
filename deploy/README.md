@@ -74,7 +74,7 @@ Once, over SSH and in ZimaOS:
 7. Check: `https://games.<domain>` shows both servers as Running or
    Stopped (not "Unavailable"), and a server's page shows its live log.
 
-### Creating servers from Home Tools (decision #65)
+### Creating servers from Home Tools (decision #66)
 "New server" installs Minecraft or Valheim servers as ZimaOS apps through
 ZimaOS's own app API (the one its dashboard uses). Once:
 1. In the Home Tools app's settings on ZimaOS, fill in `ZIMAOS_USERNAME`

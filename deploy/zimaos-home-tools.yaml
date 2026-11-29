@@ -16,7 +16,7 @@ services:
     # Games: talk to Docker through the socket proxy (zimaos-docker-proxy.yaml).
     command: ["-docker", "/run/docker-proxy/docker.sock"]
     # host.docker.internal = this server, so Home Tools can reach ZimaOS's
-    # app API and the game servers it creates (decision #65).
+    # app API and the game servers it creates (decision #66).
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -31,7 +31,7 @@ services:
       # reach the API by pointing its own name at this server (DNS
       # rebinding, decision #48). Empty = any domain (logged as a warning).
       DOMAIN: ""
-      # Creating game servers (decision #65): a ZimaOS account (the one
+      # Creating game servers (decision #66): a ZimaOS account (the one
       # you sign in to the dashboard with). Empty = "New server" is off.
       # Paste the password in the ZimaOS form, never into this file.
       ZIMAOS_USERNAME: ""

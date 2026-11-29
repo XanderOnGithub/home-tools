@@ -98,7 +98,7 @@ func run(cfg config, log *slog.Logger) error {
 	if cfg.docker != "" {
 		docker = games.NewDocker(cfg.docker)
 	}
-	// Creating game servers as ZimaOS apps (decision #65): off unless a
+	// Creating game servers as ZimaOS apps (decision #66): off unless a
 	// ZimaOS account is set. The password stays in the environment only.
 	var zima *games.ZimaOS
 	if user := os.Getenv("ZIMAOS_USERNAME"); user != "" {

@@ -1,5 +1,5 @@
 <!--
-  Game servers ZimaOS runs that Home Tools doesn't know yet (decision #65,
+  Game servers ZimaOS runs that Home Tools doesn't know yet (decision #66,
   discovery). Only listed: nothing is changed or added. Adding them here
   without reinstalling is phase 2 (adoption); until then the line says
   how. Hidden when there are none or ZimaOS isn't connected.

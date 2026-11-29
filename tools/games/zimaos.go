@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// ZimaOS talks to ZimaOS's app management service (decision #65), the same
+// ZimaOS talks to ZimaOS's app management service (decision #66), the same
 // HTTP API its own dashboard uses, so servers Home Tools creates are real
 // ZimaOS apps: listed, started, stopped and removable there too. ZimaOS is
 // built on CasaOS and keeps its API:

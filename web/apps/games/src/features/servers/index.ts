@@ -30,7 +30,7 @@ export type Server = {
   busy?: Action // a start/stop/restart is running (from any page or the Discord bot)
   activity?: ActivityEvent[] // newest first, ≤ 50; since Home Tools started reading
   art?: ArtKind[] // pictures dropped into data/games/art (decision #58)
-  managed?: boolean // created in Home Tools (decision #65): it can be removed here
+  managed?: boolean // created in Home Tools (decision #66): it can be removed here
   version?: string // as chosen when created: "LATEST", "1.21.4"
   address?: string // what players type to join: "192.168.1.5:25565"
 }

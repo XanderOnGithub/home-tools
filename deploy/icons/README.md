@@ -8,8 +8,8 @@ The icons ZimaOS shows for the three apps (the `icon:` line in each
 | `zimaos-home-tools.png` | Home Tools | purple blob with a roof (the Home Tools mascot, decision #63) |
 | `zimaos-https.png` | Home Tools HTTPS (Caddy) | green blob holding a padlock |
 | `zimaos-proxy.png` | Home Tools Docker access (socket proxy) | blue blob holding a shield |
-| `zimaos-minecraft.png` | game servers created in Home Tools (#65) | the games tool's block drawing, green |
-| `zimaos-valheim.png` | game servers created in Home Tools (#65) | the games tool's helmet drawing, orange |
+| `zimaos-minecraft.png` | game servers created in Home Tools (#66) | the games tool's block drawing, green |
+| `zimaos-valheim.png` | game servers created in Home Tools (#66) | the games tool's helmet drawing, orange |
 
 512 × 512 PNGs: the blob (same shape code as avatars, seeded from the app's
 title) on the brand's grid tile. `https.png` is the older tile icon.

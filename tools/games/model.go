@@ -35,7 +35,7 @@ type Server struct {
 	// "/valheim/config/adminlist/permittedlist.txt". Empty = no whitelist.
 	PermittedList string `json:"permitted_list,omitempty"`
 	Archived      bool   `json:"archived,omitempty"`
-	// Managed is set for servers Home Tools created (decision #65): which
+	// Managed is set for servers Home Tools created (decision #66): which
 	// ZimaOS app it is and how it was set up. Servers added by hand have none.
 	Managed *Managed `json:"managed,omitempty"`
 }

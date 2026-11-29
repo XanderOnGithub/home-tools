@@ -1,5 +1,5 @@
 <!--
-  Removing a server Home Tools created (decision #65): a quiet section at
+  Removing a server Home Tools created (decision #66): a quiet section at
   the bottom of its page, and a dialog that asks for the server's name
   typed out (the server checks it too). Its files stay on the server
   unless "Also delete its world and files" is ticked, which can't be

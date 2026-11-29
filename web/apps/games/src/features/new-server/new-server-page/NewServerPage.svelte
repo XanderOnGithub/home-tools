@@ -1,5 +1,5 @@
 <!--
-  New server (decision #65): three steps, then progress. 1 Game: pick
+  New server (decision #66): three steps, then progress. 1 Game: pick
   from the catalog. 2 Settings: the game's form, everyday settings first.
   3 Review: what will be made, after the server has checked it all
   (ZimaOS too, as a dry run), so Create only fails for reasons that

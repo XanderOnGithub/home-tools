@@ -24,7 +24,7 @@ import (
 // RCON and Steam queries there.
 const hostGateway = "host.docker.internal"
 
-// Deployer creates and removes game servers as ZimaOS apps (decision #65).
+// Deployer creates and removes game servers as ZimaOS apps (decision #66).
 // Browsers send a game and its settings, never a compose file: the
 // container is always built from the game's adapter, its folders always
 // sit under the storage root, and nothing else is mounted.

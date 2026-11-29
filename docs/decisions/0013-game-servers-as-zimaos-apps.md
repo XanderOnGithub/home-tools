@@ -1,6 +1,6 @@
 # 0013. New game servers are created as ZimaOS apps
 
-- Status: Accepted, 2026-11-29 (log #65, details #66)
+- Status: Accepted, 2026-11-29 (log #66, details #67)
 
 ## Context
 Setting up a Minecraft or Valheim server meant writing a compose file in

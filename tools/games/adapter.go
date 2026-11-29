@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Game adapters (decision #65): everything a game needs to be created
+// Game adapters (decision #66): everything a game needs to be created
 // from Home Tools lives in its adapter: what it is, the settings the New
 // Server wizard asks for, and the container those settings become. The
 // core (deploy.go) does the shared work: checking values against the
