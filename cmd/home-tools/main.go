@@ -24,6 +24,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 	// Time zone data built in: the runtime image (distroless) has none, so
@@ -102,7 +103,21 @@ func run(cfg config, log *slog.Logger) error {
 	// ZimaOS account is set. The password stays in the environment only.
 	var zima *games.ZimaOS
 	if user := os.Getenv("ZIMAOS_USERNAME"); user != "" {
-		zima = games.NewZimaOS(envOr("ZIMAOS_URL", "http://host.docker.internal"), user, os.Getenv("ZIMAOS_PASSWORD"))
+		// Default: the server's LAN address when GAMES_ADDRESS is set (works
+		// without extra_hosts), else host.docker.internal.
+		base := "http://host.docker.internal"
+		if addr := os.Getenv("GAMES_ADDRESS"); addr != "" {
+			base = "http://" + addr
+		}
+		password, from, err := zimaPassword(filepath.Join(cfg.dataDir, "games", "zimaos-password.txt"))
+		if err != nil {
+			return err
+		}
+		// Never the password itself: its length and how many $ it has are
+		// enough to see whether Compose or the form changed it.
+		log.Info("zimaos sign-in", "user", user, "password_from", from,
+			"password_length", len([]rune(password)), "password_dollars", strings.Count(password, "$"))
+		zima = games.NewZimaOS(envOr("ZIMAOS_URL", base), user, password)
 	}
 	deployer := games.NewDeployer(zima, envOr("GAMES_STORAGE", "/DATA/AppData"), games.NewAudit(filepath.Join(cfg.dataDir, "games"), log))
 	deployer.Address = os.Getenv("GAMES_ADDRESS")
@@ -230,4 +245,18 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// zimaPassword returns the ZimaOS password and where it came from: the
+// file at path when it exists (one line, no Compose escaping to get
+// wrong), else ZIMAOS_PASSWORD.
+func zimaPassword(path string) (password, from string, err error) {
+	b, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		return strings.TrimRight(string(b), "\r\n"), path, nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return "", "", fmt.Errorf("read ZimaOS password: %w", err)
+	}
+	return os.Getenv("ZIMAOS_PASSWORD"), "ZIMAOS_PASSWORD", nil
 }

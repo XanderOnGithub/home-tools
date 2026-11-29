@@ -54,8 +54,8 @@ starts/stops them. Environment (all in `deploy/zimaos-home-tools.yaml`):
 
 | Variable | Default | |
 |---|---|---|
-| `ZIMAOS_USERNAME`, `ZIMAOS_PASSWORD` | (none: creating is off) | a ZimaOS dashboard account |
-| `ZIMAOS_URL` | `http://host.docker.internal` | needs `extra_hosts: host.docker.internal:host-gateway` |
+| `ZIMAOS_USERNAME`, `ZIMAOS_PASSWORD` | (none: creating is off) | a ZimaOS dashboard account; `<data>/games/zimaos-password.txt` (one line) wins over the variable. Startup logs the password's length and `$` count, never the password. |
+| `ZIMAOS_URL` | `http://<GAMES_ADDRESS>`, else `http://host.docker.internal` | the ZimaOS dashboard's address (host.docker.internal needs `extra_hosts: host.docker.internal:host-gateway`) |
 | `GAMES_STORAGE` | `/DATA/AppData` | new servers' files: `<storage>/<id>/…` (ZimaOS's own app folder) |
 | `GAMES_ADDRESS` | (none) | what players type; shown as "Join at" |
 
@@ -67,7 +67,8 @@ Rules that keep it safe without logins (#10):
   app or container name; ports are checked against managed servers here and
   against every ZimaOS app by ZimaOS (`check_port_conflict`).
 - New Minecraft servers get a random RCON password (stored like any
-  `rcon_password`) and `query: host.docker.internal:<rcon port>`.
+  `rcon_password`) and `query: <GAMES_ADDRESS>:<rcon port>`
+  (`host.docker.internal` when it's unset).
 - Removing needs the server's exact name in the body; files are kept unless
   `delete_files` (ZimaOS's `delete_config_folder`, which deletes
   `/DATA/AppData/<app>`). The server file is archived, not deleted (#16).

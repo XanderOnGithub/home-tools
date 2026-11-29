@@ -33,15 +33,18 @@ services:
       DOMAIN: ""
       # Creating game servers (decision #66): a ZimaOS account (the one
       # you sign in to the dashboard with). Empty = "New server" is off.
-      # Paste the password in the ZimaOS form, never into this file.
+      # Paste the password in the ZimaOS form, never into this file. Compose
+      # reads $ as a variable: write each $ in the password as $$. Or leave
+      # it empty and put the password, as is, in games/zimaos-password.txt
+      # in the data folder (wins over this; no escaping needed).
       ZIMAOS_USERNAME: ""
       ZIMAOS_PASSWORD: ""
       # What players type to reach your servers: the server's LAN IP or
       # name (e.g. 192.168.1.5). Shown as "Join at" on server pages.
       GAMES_ADDRESS: ""
-      # Where new servers keep their files on the server (ZIMAOS_URL and
-      # GAMES_STORAGE have working defaults: http://host.docker.internal,
-      # /DATA/AppData).
+      # Optional: ZIMAOS_URL (default http://<GAMES_ADDRESS>, the dashboard's
+      # address; add :port if yours has one) and GAMES_STORAGE (where new
+      # servers keep their files, default /DATA/AppData).
     volumes:
       - type: bind
         source: /var/lib/casaos_data/.media/Vault/Apps/HomeTools

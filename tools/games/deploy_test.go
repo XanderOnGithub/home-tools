@@ -300,7 +300,7 @@ func TestDeployFlow(t *testing.T) {
 	}
 
 	srv, ok := store.Server("summer-craft")
-	if !ok || srv.Managed == nil || srv.Managed.App != "summer-craft" || srv.Query != "host.docker.internal:25575" ||
+	if !ok || srv.Managed == nil || srv.Managed.App != "summer-craft" || srv.Query != "192.168.1.5:25575" ||
 		srv.RCONPassword != svc.Env["RCON_PASSWORD"] || srv.Managed.Settings["version"] != "1.21.4" {
 		t.Errorf("registered = %+v", srv)
 	}
@@ -424,5 +424,46 @@ func TestAuditTornLine(t *testing.T) {
 	got, err := a.Recent("", 10)
 	if err != nil || len(got) != 2 || got[0].Action != "stop" || got[1].Action != "start" {
 		t.Errorf("recent = %+v, %v", got, err)
+	}
+}
+
+func TestZimaOSUnreachableSaysWhy(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for base, want := range map[string]string{
+		"http://127.0.0.1:1":          "nothing answers at http://127.0.0.1:1",
+		"http://no-such-host.invalid": "can't find no-such-host.invalid",
+	} {
+		d := NewDeployer(NewZimaOS(base, "casa", "secret"), "/DATA/AppData", nil)
+		d.log = log
+		_, err := d.zima.Apps(t.Context())
+		if got := d.zimaErr("couldn't list", err).Error(); !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want it to say %q", base, got, want)
+		}
+	}
+}
+
+func TestZimaOSSignInBackoff(t *testing.T) {
+	zf := &fakeZima{}
+	z := zf.server(t)
+	z.password = "wrong"
+	now := time.Date(2026, 11, 29, 21, 0, 0, 0, time.UTC)
+	z.now = func() time.Time { return now }
+	attempts := 0
+	for range 5 { // five page loads in a row: one sign-in
+		if _, err := z.Apps(t.Context()); !errors.Is(err, ErrZimaOSAuth) {
+			t.Fatalf("err = %v", err)
+		}
+		attempts++
+	}
+	z.password = "secret" // fixed (in real life: the app restarted)
+	if _, err := z.Apps(t.Context()); err == nil {
+		t.Error("signed in again before the backoff ended")
+	}
+	now = now.Add(signInBackoff + time.Second)
+	if _, err := z.Apps(t.Context()); err != nil {
+		t.Errorf("after the backoff: %v", err)
+	}
+	if zf.logins != 1 {
+		t.Errorf("successful logins = %d, want 1", zf.logins)
 	}
 }
