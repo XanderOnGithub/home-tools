@@ -39,7 +39,18 @@ type ZimaOS struct {
 
 	mu    sync.Mutex
 	token string
+	// After a failed sign-in, no new attempt until retryAt: ZimaOS locks
+	// out an account after too many logins ("Too many login requests"),
+	// and every page load would otherwise try again.
+	failed  error
+	retryAt time.Time
+	now     func() time.Time // time.Now; tests replace it
 }
+
+// signInBackoff is how long a failed sign-in is remembered. Credentials
+// only change when the app restarts (with fresh state), so retrying sooner
+// can only add to ZimaOS's lockout.
+const signInBackoff = 2 * time.Minute
 
 // NewZimaOS returns a client for the ZimaOS at base that signs in with
 // username and password (a ZimaOS account, the one you use on its dashboard).
@@ -47,6 +58,7 @@ func NewZimaOS(base, username, password string) *ZimaOS {
 	return &ZimaOS{
 		base: strings.TrimRight(base, "/"), username: username, password: password,
 		client: &http.Client{Timeout: 60 * time.Second}, // install validates and checks ports first
+		now:    time.Now,
 	}
 }
 
@@ -181,6 +193,21 @@ func (z *ZimaOS) signIn(ctx context.Context, fresh bool) (string, error) {
 	if z.token != "" && !fresh {
 		return z.token, nil
 	}
+	if z.failed != nil && z.now().Before(z.retryAt) {
+		wait := z.retryAt.Sub(z.now()).Round(time.Second)
+		return "", fmt.Errorf("%w; trying again in %s", z.failed, wait)
+	}
+	token, err := z.login(ctx)
+	if err != nil {
+		z.token, z.failed, z.retryAt = "", err, z.now().Add(signInBackoff)
+		return "", err
+	}
+	z.token, z.failed = token, nil
+	return token, nil
+}
+
+// login asks ZimaOS for a new token.
+func (z *ZimaOS) login(ctx context.Context) (string, error) {
 	creds, _ := json.Marshal(map[string]string{"username": z.username, "password": z.password})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, z.base+"/v1/users/login", bytes.NewReader(creds))
 	if err != nil {
@@ -201,6 +228,9 @@ func (z *ZimaOS) signIn(ctx context.Context, fresh bool) (string, error) {
 	}
 	err = decodeZima(resp, &body)
 	var ze *ZimaError
+	if errors.As(err, &ze) && ze.Status == http.StatusTooManyRequests || errors.As(err, &ze) && strings.Contains(strings.ToLower(ze.Message), "too many") {
+		return "", fmt.Errorf("ZimaOS has paused sign-ins after too many attempts (%s); wait a few minutes", ze.Message)
+	}
 	if errors.As(err, &ze) && ze.Status < 500 {
 		// Keep ZimaOS's own words ("user does not exist", "password error"):
 		// they say which of the two is wrong.
@@ -212,8 +242,7 @@ func (z *ZimaOS) signIn(ctx context.Context, fresh bool) (string, error) {
 	if body.Data.Token.AccessToken == "" {
 		return "", fmt.Errorf("%w (ZimaOS answered without a token)", ErrZimaOSAuth)
 	}
-	z.token = body.Data.Token.AccessToken
-	return z.token, nil
+	return body.Data.Token.AccessToken, nil
 }
 
 // ZimaError is ZimaOS refusing a request, with its own message (and, for

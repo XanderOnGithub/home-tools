@@ -441,3 +441,29 @@ func TestZimaOSUnreachableSaysWhy(t *testing.T) {
 		}
 	}
 }
+
+func TestZimaOSSignInBackoff(t *testing.T) {
+	zf := &fakeZima{}
+	z := zf.server(t)
+	z.password = "wrong"
+	now := time.Date(2026, 11, 29, 21, 0, 0, 0, time.UTC)
+	z.now = func() time.Time { return now }
+	attempts := 0
+	for range 5 { // five page loads in a row: one sign-in
+		if _, err := z.Apps(t.Context()); !errors.Is(err, ErrZimaOSAuth) {
+			t.Fatalf("err = %v", err)
+		}
+		attempts++
+	}
+	z.password = "secret" // fixed (in real life: the app restarted)
+	if _, err := z.Apps(t.Context()); err == nil {
+		t.Error("signed in again before the backoff ended")
+	}
+	now = now.Add(signInBackoff + time.Second)
+	if _, err := z.Apps(t.Context()); err != nil {
+		t.Errorf("after the backoff: %v", err)
+	}
+	if zf.logins != 1 {
+		t.Errorf("successful logins = %d, want 1", zf.logins)
+	}
+}
