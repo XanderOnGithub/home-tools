@@ -23,7 +23,7 @@ in the UI = **Session** in the code.
 The UI is `web/apps/fitness` (Svelte); its `src/features/<feature>/`
 folders mirror these concepts: `exercises` (catalog, picker, photos),
 `plans` (list, editor, routine planner), `sessions` (API + helpers),
-`workout` (workout mode, start dialog, rest timer, chime, the summary
+`workout` (workout mode: one set in focus, #65; start dialog, rest timer, chime, the summary
 after Finish), `home`,
 `progress` (summary, weight + exercise charts, workout list), `body`
 (muscle map, Home card, `/body` page; #49), `training` (what a plan or
