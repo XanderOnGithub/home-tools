@@ -79,7 +79,8 @@ Once, over SSH and in ZimaOS:
 ZimaOS's own app API (the one its dashboard uses). Once:
 1. In the Home Tools app's settings on ZimaOS, fill in `ZIMAOS_USERNAME`
    and `ZIMAOS_PASSWORD` (your dashboard sign-in) and `GAMES_ADDRESS`
-   (the server's LAN IP), and make sure it has
+   (the server's LAN IP; a `$` in the password must be written `$$`,
+   because Compose reads `$` as a variable), and make sure it has
    `extra_hosts: host.docker.internal:host-gateway` (in
    `zimaos-home-tools.yaml`). Save; it restarts.
 2. Check: `https://games.<domain>/new` shows the games, not "Creating

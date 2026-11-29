@@ -51,7 +51,7 @@ func NewZimaOS(base, username, password string) *ZimaOS {
 }
 
 // ErrZimaOSAuth means ZimaOS refused the username or password.
-var ErrZimaOSAuth = errors.New("ZimaOS refused the sign-in; check ZIMAOS_USERNAME and ZIMAOS_PASSWORD")
+var ErrZimaOSAuth = errors.New("ZimaOS refused the sign-in; check ZIMAOS_USERNAME and ZIMAOS_PASSWORD (in the compose file, write a $ in the password as $$)")
 
 // ZimaApp is an installed ZimaOS app, as far as Home Tools cares.
 type ZimaApp struct {
