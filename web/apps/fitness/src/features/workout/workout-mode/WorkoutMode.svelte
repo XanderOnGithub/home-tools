@@ -1,36 +1,45 @@
 <!--
-  Workout mode: full screen, one exercise at a time.
+  Workout mode: full screen, one exercise at a time, one set in focus.
 
-  - Each set row is pre-filled with what was done last time for that
-    exercise ("Last: 8 × 135 lb" beside it); tapping ✓ completes it.
-  - Completing a set saves the whole session (so a refresh or a dead
-    battery loses nothing) and starts the rest timer: the plan's rest for
-    that exercise, else 60 s (#35). When it ends: vibrate (Android) and a
-    short chime.
+  - The set you're on is a big card: reps and weight as − / + steppers
+    (still typeable), pre-filled from last time ("Last time: 8 × 135 lb"),
+    and one "Log set" button. Logged sets fold into short rows above it,
+    the sets still to do into rows below; tapping any row puts it in focus
+    (a logged one can be corrected or removed there).
+  - Logging saves the whole session (so a refresh or a dead battery loses
+    nothing) and starts the rest timer in the bottom bar: the plan's rest
+    for that exercise, else 60 s (#35). When it ends: vibrate (Android) and
+    a short chime. The next set is already in focus, so it can be changed
+    while resting.
   - Timed sets take min + sec (phone number pads have no ":"); distance
     is km or mi per the profile's units, and optional.
   - Cardio is one entry (a run, a bike ride): a single row by default, no
     set number, no rest timer; "+ Add interval" adds more (#36).
+  - Less at once: on phones the photos, how-to, and the "Why?" behind the
+    rep target sit in a sheet behind the exercise's thumbnail; wide
+    screens have room to show them beside the sets. The list of every
+    exercise (jump to one, "+ Add exercise") is a sheet too.
   - The screen stays on while this is open (where the browser allows).
-  - "+ Add exercise" adds any exercise from the catalog (at the end), so
-    an empty workout is built as you go.
   - "Leave" keeps the workout in progress (home offers Resume);
     "Finish" stamps the end time and shows the summary (#55).
-  - Above the sets: what to aim for (reps by goal, how hard) and what to
-    try today, from last time, with a "Why?" that opens in place (#54).
 -->
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte'
+  import { EmptyState } from '@home-tools/ui/components/empty-state'
   import { LoadError } from '@home-tools/ui/components/load-error'
   import { getCatalog, getExercise, label, preferredIds, primaryMuscles, type Exercise } from '@/features/exercises'
   import { ExercisePhotos } from '@/features/exercises/exercise-photos'
   import { ExercisePicker } from '@/features/exercises/exercise-picker'
+  import { Sheet } from '@/components/sheet'
+  import { Stepper } from '@/components/stepper'
+  import { ToolMascot } from '@home-tools/ui/tool-mascot'
+  import { appTool } from '@home-tools/ui/tools'
   import type { Profile } from '@home-tools/ui/profiles/types'
   import { DEFAULT_REST_SEC, getPlans, type Plan } from '@/features/plans'
   import { playChime, unlockChime } from '@/features/workout/chime'
   import { RestTimer } from '@/features/workout/rest-timer'
   import { WorkoutSummary } from '@/features/workout/workout-summary'
-  import { progressTip, repTarget } from '@/features/training/guidance'
+  import { progressTip, repTarget, type RepTarget } from '@/features/training/guidance'
   import {
     getRecentSessions,
     lastSets,
@@ -213,6 +222,21 @@
   })
 
   let current = $derived(steps[step])
+
+  // The set in focus: the one tapped, else the first not yet logged
+  // (-1 when every set of this exercise is logged).
+  let picked = $state<number | null>(null)
+  let firstOpen = $derived(current ? current.rows.findIndex((r) => !r.done) : -1)
+  let active = $derived(picked !== null && current && picked < current.rows.length ? picked : firstOpen)
+  let exerciseDone = $derived(!!current && current.rows.length > 0 && current.rows.every((r) => r.done))
+  let target = $derived<RepTarget | null>(current?.exercise ? repTarget(current.exercise, planGoal ?? goal) : null)
+  let nextStep = $derived(steps[step + 1])
+
+  let howOpen = $state(false) // the exercise's photos + how-to (phones)
+  let listOpen = $state(false) // every exercise in this workout
+  const mascot = appTool()
+  // − / + on weight: the smallest common plate pair.
+  let weightStep = $derived(imperial ? 5 : 2.5)
   let elapsed = $derived.by(() => {
     if (!session) return ''
     const sec = Math.max(0, Math.floor((now - Date.parse(session.started_at)) / 1000))
@@ -290,35 +314,79 @@
 
   let rowError = $state<{ step: number; row: number; message: string } | null>(null)
 
-  async function toggleDone(i: number) {
+  /**
+   * Logs set i (or saves changes to an already logged one). A new set
+   * starts the rest timer, and focus moves on to the next open set.
+   */
+  async function logSet(i: number) {
     const row = current.rows[i]
-    if (!row.done) {
-      const result = toSet(row, current.exercise)
-      if (typeof result === 'string') {
-        rowError = { step, row: i, message: result }
-        return
-      }
+    const result = toSet(row, current.exercise)
+    if (typeof result === 'string') {
+      rowError = { step, row: i, message: result }
+      return
     }
     rowError = null
     unlockChime() // inside the tap, so the chime may play when rest ends
-    row.done = !row.done
-    if (!(await persist())) {
-      row.done = !row.done // undo: the server didn't take it
+    if (row.done) {
+      // A correction: it's already part of the workout.
+      if (await persist()) {
+        editing = null
+        picked = null
+        announce = `Set ${i + 1} updated.`
+      }
       return
     }
-    if (row.done) {
-      const allDone = steps.every((st) => st.rows.every((r) => r.done))
-      if (isCardio(current.exercise)) {
-        announce = allDone ? 'All done. Finish when ready.' : `${current.exercise?.name} logged.`
-      } else if (!allDone) {
-        restStep = step
-        restTotal = current.restSec
-        restEndsAt = Date.now() + current.restSec * 1000
-        announce = `Set ${i + 1} done. Rest ${formatDuration(current.restSec)}.`
-      } else {
-        announce = 'All sets done. Finish when ready.'
-      }
+    row.done = true
+    if (!(await persist())) {
+      row.done = false // undo: the server didn't take it
+      return
     }
+    picked = null
+    const allDone = steps.every((st) => st.rows.every((r) => r.done))
+    if (isCardio(current.exercise)) {
+      announce = allDone ? 'All done. Finish when ready.' : `${current.exercise?.name} logged.`
+    } else if (!allDone) {
+      restStep = step
+      restTotal = current.restSec
+      restEndsAt = Date.now() + current.restSec * 1000
+      announce = `Set ${i + 1} done. Rest ${formatDuration(current.restSec)}.`
+    } else {
+      announce = 'All sets done. Finish when ready.'
+    }
+    await tick()
+    document.getElementById('log-set')?.focus()
+  }
+
+  /** Takes a logged set back to "not done" (it stays, with its values). */
+  async function unlog(i: number) {
+    dropEdit()
+    const row = current.rows[i]
+    row.done = false
+    if (!(await persist())) {
+      row.done = true
+      return
+    }
+    announce = `Set ${i + 1} is no longer logged.`
+  }
+
+  // A logged set opened for a correction: its values as saved, so moving
+  // on without "Save changes" puts them back (they'd otherwise ride along
+  // with the next save).
+  let editing: { row: Row; saved: Row } | null = null
+
+  function dropEdit() {
+    if (editing?.row.done) Object.assign(editing.row, editing.saved)
+    editing = null
+  }
+
+  async function focusSet(i: number) {
+    dropEdit()
+    const row = current.rows[i]
+    if (row.done) editing = { row, saved: { ...row } }
+    picked = i
+    rowError = null
+    await tick()
+    document.getElementById('log-set')?.focus()
   }
 
   function adjustRest(delta: number) {
@@ -333,9 +401,11 @@
   let removed = $state<{ step: number; index: number; row: Row } | null>(null)
 
   async function removeSet(i: number) {
+    dropEdit()
     const [row] = current.rows.splice(i, 1)
     removed = { step, index: i, row }
     rowError = null
+    picked = null
     announce = `Set ${i + 1} removed.`
     // A completed set is part of the saved workout: save without it.
     if (row.done && !(await persist())) {
@@ -343,11 +413,9 @@
       removed = null
       return
     }
-    // Keep keyboard focus in the list: the set that moved into this spot,
-    // or "Add set" if it was the last one.
+    // Keep keyboard focus on the sets: the one now in focus, or "Add set".
     await tick()
-    const next = document.querySelectorAll<HTMLButtonElement>('.set .remove')[i]
-    ;(next ?? document.querySelector<HTMLButtonElement>('.add-set'))?.focus()
+    ;(document.getElementById('log-set') ?? document.querySelector<HTMLButtonElement>('.add-set'))?.focus()
   }
 
   async function undoRemove() {
@@ -360,6 +428,7 @@
   }
 
   function addSet() {
+    dropEdit()
     const prev = current.rows.at(-1)
     current.rows.push({
       reps: prev?.reps ?? '',
@@ -371,6 +440,7 @@
       fromKg: prev?.fromKg,
       fromM: prev?.fromM,
     })
+    picked = current.rows.length - 1
   }
 
   let heading = $state<HTMLHeadingElement>()
@@ -382,9 +452,12 @@
   }
 
   async function goTo(next: number) {
+    dropEdit()
     step = next
     rowError = null
     removed = null
+    picked = null
+    listOpen = false
     await tick()
     heading?.focus() // announce the new exercise
   }
@@ -415,7 +488,57 @@
     if (s.distance_m) parts.push(`${showDistance(s.distance_m)} ${distUnit}`)
     return parts.join(' × ')
   }
+
+  /** A row's values as typed, for the short rows: "10 × 135 lb". */
+  function rowLabel(row: Row, ex: Exercise | null): string {
+    const parts = []
+    if (tracks(ex, 'reps') && row.reps.trim()) parts.push(tracks(ex, 'weight') ? row.reps : `${row.reps} reps`)
+    if (tracks(ex, 'weight')) {
+      if (row.weight.trim()) parts.push(`${row.weight} ${unit}`)
+      else if (ex?.bodyweight) parts.push('bodyweight')
+    }
+    let text = parts.join(parts.length === 2 && row.weight.trim() ? ' × ' : ' · ')
+    if (tracks(ex, 'duration') && (row.min.trim() || row.sec.trim())) {
+      const sec = (parseNumber(row.min || '0') || 0) * 60 + (parseNumber(row.sec || '0') || 0)
+      text = [text, formatDuration(sec)].filter(Boolean).join(' · ')
+    }
+    if (tracks(ex, 'distance') && row.distance.trim()) text = [text, `${row.distance} ${distUnit}`].filter(Boolean).join(' · ')
+    return text || 'To do'
+  }
+
+  // The rest bar's "Next:": the set now in focus, or the next exercise.
+  let restNext = $derived.by(() => {
+    if (!current) return ''
+    if (active !== -1) return `set ${active + 1} · ${rowLabel(current.rows[active], current.exercise)}`
+    return nextStep ? (nextStep.exercise?.name ?? nextStep.exerciseId) : 'finish'
+  })
+
+  const setWord = (n: number) => (n === 1 ? 'set' : 'sets')
 </script>
+
+{#snippet howTo()}
+  {#if current?.exercise}
+    {@const ex = current.exercise}
+    {#key current.exerciseId}
+      <ExercisePhotos images={ex.images ?? []} name={ex.name} />
+    {/key}
+    <p class="works">Works {primaryMuscles(ex).map(label).join(', ').toLowerCase()}</p>
+    {#if ex.instructions?.length}
+      <h2 class="guide-title">How to do it</h2>
+      <ol class="steps">
+        {#each ex.instructions as line, i (i)}<li>{line}</li>{/each}
+      </ol>
+    {/if}
+    {#if target}
+      <h2 class="guide-title">Why {target.min}–{target.max} reps, {target.effort}?</h2>
+      <p class="why">
+        Stopping a little before you couldn't do another rep is close enough to make you stronger, and far enough to
+        recover in 2–3 days; going all the way to failure every set adds a day or two. Once every set reaches
+        {target.max}, it's time for a bit more weight and back to {target.min}: that's how you keep getting stronger.
+      </p>
+    {/if}
+  {/if}
+{/snippet}
 
 {#if finished}
   <WorkoutSummary
@@ -432,7 +555,7 @@
     </a>
     <span class="elapsed" aria-label="Elapsed time">{elapsed}</span>
     {#if status === 'ready'}
-      <button type="button" class="btn btn-secondary" onclick={askFinish}>Finish</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick={askFinish}>Finish</button>
     {/if}
   </header>
 
@@ -447,7 +570,7 @@
   {:else if status === 'ready'}
     <div class="progress" aria-hidden="true">
       {#each steps as st, i (st.exerciseId)}
-        <span class:done={st.rows.every((r) => r.done)} class:current={i === step}></span>
+        <span class:done={st.rows.length > 0 && st.rows.every((r) => r.done)} class:current={i === step}></span>
       {/each}
     </div>
 
@@ -457,7 +580,7 @@
           <h1 id="finish-title" tabindex="-1">Finish workout?</h1>
           <p>
             {setsDone}
-            {setsDone === 1 ? 'set' : 'sets'} logged in {elapsed}. Sets you didn't check off aren't saved.
+            {setWord(setsDone)} logged in {elapsed}. Sets you didn't log aren't saved.
           </p>
           <div class="finish-actions">
             <button type="button" class="btn btn-secondary" onclick={() => (confirmingFinish = false)}>Keep going</button>
@@ -469,132 +592,172 @@
         </section>
       {:else if !current}
         <section class="empty">
-          <h1 bind:this={heading} tabindex="-1">Empty workout</h1>
-          <p>Add exercises as you go; each one starts with what you did last time.</p>
-          <button type="button" class="btn btn-primary" onclick={openPicker}>+ Add exercise</button>
+          <h1 class="visually-hidden" bind:this={heading} tabindex="-1">Empty workout</h1>
+          <EmptyState title="Empty workout" description="Add exercises as you go; each one starts with what you did last time.">
+            {#snippet action()}
+              <button type="button" class="btn btn-primary" onclick={openPicker}>+ Add exercise</button>
+            {/snippet}
+          </EmptyState>
           {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
         </section>
       {:else}
-        <div class="exercise">
-          <p class="step-count">Exercise {step + 1} of {steps.length}</p>
-          <h1 bind:this={heading} tabindex="-1">{current.exercise?.name ?? current.exerciseId}</h1>
-          {#if current.exercise}
-            <p class="muscles">{primaryMuscles(current.exercise).map(label).join(', ')}</p>
-          {/if}
-        </div>
-
-        {#if current.exercise}
-          {#key current.exerciseId}
-            <ExercisePhotos images={current.exercise.images ?? []} name={current.exercise.name} />
-          {/key}
-          {#if current.exercise.instructions?.length}
-            <details class="how">
-              <summary>How to do it</summary>
-              <ol>
-                {#each current.exercise.instructions as line, i (i)}<li>{line}</li>{/each}
-              </ol>
-            </details>
-          {/if}
-        {/if}
-
-        {#if current.exercise}
-          {@const target = repTarget(current.exercise, planGoal ?? goal)}
-          {#if target}
-            <div class="aim">
-              <p><strong>Aim for {target.min}–{target.max} reps</strong> · {target.effort}</p>
-              <p class="tip">{progressTip(current.exercise, target, current.last)}</p>
-              <details class="why">
-                <summary>Why?</summary>
-                <p>
-                  Stopping a little before you couldn't do another rep ({target.effort}) is close enough to make you
-                  stronger, and far enough to recover in 2–3 days; going all the way to failure every set adds a day or two. Once every set
-                  reaches {target.max}, it's time for a bit more weight and back to {target.min}: that's how you keep
-                  getting stronger.
-                </p>
-              </details>
-            </div>
-          {/if}
-        {/if}
-
-        <ol class="sets">
-          {#each current.rows as row, i (i)}
-            {@const last = current.last[i]}
-            <li class="set" class:done={row.done}>
-              <span class="set-num" aria-hidden="true">
-                {#if !isCardio(current.exercise) || current.rows.length > 1}{i + 1}{/if}
-              </span>
-              <span class="inputs">
-                {#if tracks(current.exercise, 'reps')}
-                  <label class="field">
-                    <input type="text" inputmode="numeric" maxlength="3" bind:value={row.reps} disabled={row.done} />
-                    <span>reps<span class="visually-hidden">, set {i + 1}</span></span>
-                  </label>
-                {/if}
-                {#if tracks(current.exercise, 'weight')}
-                  <label class="field">
-                    <input
-                      type="text"
-                      inputmode="decimal"
-                      maxlength="5"
-                      bind:value={row.weight}
-                      disabled={row.done}
-                      placeholder={current.exercise?.bodyweight ? 'BW' : ''}
-                    />
-                    <span>{unit}<span class="visually-hidden">, set {i + 1}</span></span>
-                  </label>
-                {/if}
-                {#if tracks(current.exercise, 'duration')}
-                  <label class="field">
-                    <input type="text" inputmode="numeric" maxlength="3" bind:value={row.min} disabled={row.done} />
-                    <span>min<span class="visually-hidden">, set {i + 1}</span></span>
-                  </label>
-                  <label class="field">
-                    <input type="text" inputmode="numeric" maxlength="2" bind:value={row.sec} disabled={row.done} />
-                    <span>sec<span class="visually-hidden">, set {i + 1}</span></span>
-                  </label>
-                {/if}
-                <!-- Optional, so a logged set without one shows nothing. -->
-                {#if tracks(current.exercise, 'distance') && !(row.done && row.distance.trim() === '')}
-                  <label class="field">
-                    <input type="text" inputmode="decimal" maxlength="6" bind:value={row.distance} disabled={row.done} />
-                    <span>{distUnit}<span class="visually-hidden">, set {i + 1}</span></span>
-                  </label>
-                {/if}
-              </span>
-              {#if last}<span class="last">Last: {lastLabel(last)}</span>{/if}
-              <button
-                type="button"
-                class="check"
-                aria-pressed={row.done}
-                aria-label="Set {i + 1} done"
-                onclick={() => toggleDone(i)}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-              </button>
-              <button type="button" class="btn btn-icon remove" aria-label="Remove set {i + 1}" onclick={() => removeSet(i)}>
-                <svg viewBox="0 0 24 24"><path d="M6 6l12 12 M18 6L6 18" /></svg>
-              </button>
-              {#if rowError?.step === step && rowError.row === i}
-                <p class="error row-error" role="alert">{rowError.message}</p>
+        {@const ex = current.exercise}
+        {@const cardio = isCardio(ex)}
+        <div class="layout">
+          <div class="focus">
+            <div class="exercise">
+              {#if ex?.images?.length}
+                <button type="button" class="thumb" aria-label="How to do {ex.name}" onclick={() => (howOpen = true)}>
+                  <img src="/images/{ex.images[0]}" alt="" />
+                </button>
               {/if}
-            </li>
-          {/each}
-        </ol>
+              <div class="titles">
+                <button type="button" class="eyebrow" onclick={() => (listOpen = true)}>
+                  Exercise {step + 1} of {steps.length}
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                </button>
+                <h1 bind:this={heading} tabindex="-1">{ex?.name ?? current.exerciseId}</h1>
+                {#if ex}
+                  <button type="button" class="how-link" onclick={() => (howOpen = true)}>How to do it</button>
+                {/if}
+              </div>
+            </div>
 
-        {#if removed && removed.step === step}
-          <p class="undo">
-            Set {removed.index + 1} removed.
-            <button type="button" class="btn btn-quiet" onclick={undoRemove}>Undo</button>
-          </p>
-        {/if}
+            {#if ex && target}
+              <p class="tip">{progressTip(ex, target, current.last)}</p>
+            {/if}
 
-        <div class="adders">
-          <button type="button" class="btn btn-quiet add-set" onclick={addSet}>
-            {isCardio(current.exercise) ? '+ Add interval' : '+ Add set'}
-          </button>
-          <button type="button" class="btn btn-quiet" onclick={openPicker}>+ Add exercise</button>
+            <ol class="sets" aria-label="Sets">
+              {#each current.rows as row, i (i)}
+                {@const last = current.last[i]}
+                {#if i === active}
+                  <li class="card" class:logged={row.done} aria-current="step">
+                    <div class="card-head">
+                      <span class="card-title">
+                        {#if cardio}
+                          {current.rows.length > 1 ? `Interval ${i + 1} of ${current.rows.length}` : 'Log your session'}
+                        {:else}
+                          Set {i + 1} of {current.rows.length}
+                        {/if}
+                        {#if row.done}<span class="logged-tag">Logged</span>{/if}
+                      </span>
+                      {#if last}<span class="last">Last time: {lastLabel(last)}</span>{/if}
+                    </div>
+
+                    <div class="inputs">
+                      {#if tracks(ex, 'reps')}
+                        <Stepper bind:value={row.reps} unit="reps" label="Reps, set {i + 1}" />
+                      {/if}
+                      {#if tracks(ex, 'weight')}
+                        <Stepper
+                          bind:value={row.weight}
+                          step={weightStep}
+                          unit={ex?.bodyweight ? `${unit} added` : unit}
+                          label="Weight in {unit}, set {i + 1}"
+                          inputmode="decimal"
+                          maxlength={5}
+                          placeholder={ex?.bodyweight ? 'BW' : ''}
+                          allowEmpty={!!ex?.bodyweight}
+                        />
+                      {/if}
+                      {#if tracks(ex, 'duration')}
+                        <div class="time">
+                          <label class="big">
+                            <input type="text" inputmode="numeric" maxlength="3" bind:value={row.min} placeholder="0" />
+                            <span>min<span class="visually-hidden">, {cardio ? 'interval' : 'set'} {i + 1}</span></span>
+                          </label>
+                          <span class="colon" aria-hidden="true">:</span>
+                          <label class="big">
+                            <input type="text" inputmode="numeric" maxlength="2" bind:value={row.sec} placeholder="00" />
+                            <span>sec<span class="visually-hidden">, {cardio ? 'interval' : 'set'} {i + 1}</span></span>
+                          </label>
+                        </div>
+                      {/if}
+                      {#if tracks(ex, 'distance')}
+                        <label class="big">
+                          <input type="text" inputmode="decimal" maxlength="6" bind:value={row.distance} placeholder="0" />
+                          <span>{distUnit}, optional<span class="visually-hidden">, {cardio ? 'interval' : 'set'} {i + 1}</span></span>
+                        </label>
+                      {/if}
+                    </div>
+
+                    {#if target && tracks(ex, 'reps')}
+                      <p class="aim">Aim for <strong>{target.min}–{target.max} reps</strong> · {target.effort}</p>
+                    {/if}
+
+                    {#if rowError?.step === step && rowError.row === i}
+                      <p class="error" role="alert">{rowError.message}</p>
+                    {/if}
+
+                    <button type="button" id="log-set" class="btn btn-primary log" onclick={() => logSet(i)}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+                      {row.done ? 'Save changes' : cardio ? 'Log it' : 'Log set'}
+                    </button>
+
+                    <div class="card-actions">
+                      {#if row.done}
+                        <button type="button" class="btn btn-quiet btn-sm" onclick={() => unlog(i)}>Not done yet</button>
+                      {/if}
+                      <button type="button" class="btn btn-quiet btn-sm" onclick={() => removeSet(i)}>
+                        Remove {cardio ? 'interval' : 'set'}
+                      </button>
+                    </div>
+                  </li>
+                {:else}
+                  <li>
+                    <button type="button" class="row" class:done={row.done} onclick={() => focusSet(i)}>
+                      <span class="mark" aria-hidden="true">
+                        {#if row.done}
+                          <svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" /></svg>
+                        {:else}
+                          {i + 1}
+                        {/if}
+                      </span>
+                      <span class="row-text">
+                        <span class="visually-hidden">{cardio ? 'Interval' : 'Set'} {i + 1}, {row.done ? 'logged' : 'to do'}:</span>
+                        {rowLabel(row, ex)}
+                      </span>
+                      <span class="row-action" aria-hidden="true">{row.done ? 'Edit' : ''}</span>
+                    </button>
+                  </li>
+                {/if}
+              {/each}
+            </ol>
+
+            {#if exerciseDone && active === -1}
+              <div class="done-panel" role="group" aria-label="Exercise done">
+                {#if mascot}<span class="done-mascot"><ToolMascot tool={mascot} /></span>{/if}
+                <div>
+                  <p class="done-title">
+                    {cardio ? 'Logged' : `All ${current.rows.length} ${setWord(current.rows.length)} done`}
+                  </p>
+                  <p class="done-next">
+                    {nextStep ? `Up next: ${nextStep.exercise?.name ?? nextStep.exerciseId}` : 'That was the last one. Finish when ready.'}
+                  </p>
+                </div>
+              </div>
+            {/if}
+
+            {#if removed && removed.step === step}
+              <p class="undo">
+                {cardio ? 'Interval' : 'Set'} {removed.index + 1} removed.
+                <button type="button" class="btn btn-quiet btn-sm" onclick={undoRemove}>Undo</button>
+              </p>
+            {/if}
+
+            <div class="adders">
+              <button type="button" class="btn btn-quiet btn-sm add-set" onclick={addSet}>
+                {cardio ? '+ Add interval' : '+ Add set'}
+              </button>
+            </div>
+            {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
+          </div>
+
+          <!-- Wide screens: room for the photos and how-to beside the sets. -->
+          <aside class="guide" aria-label="How to do it">
+            {@render howTo()}
+          </aside>
         </div>
-        {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
       {/if}
     </main>
 
@@ -605,24 +768,41 @@
             endsAt={restEndsAt}
             total={restTotal}
             {now}
+            next={restNext}
             onadjust={adjustRest}
             onskip={() => (restEndsAt = null)}
           />
         {:else}
           <div class="nav">
-            <button type="button" class="btn btn-secondary" disabled={step === 0} onclick={() => goTo(step - 1)}>
-              Previous
+            <button
+              type="button"
+              class="btn btn-secondary prev"
+              aria-label="Previous exercise"
+              disabled={step === 0}
+              onclick={() => goTo(step - 1)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
             </button>
-            {#if step < steps.length - 1}
+            {#if nextStep}
               <button
                 type="button"
-                class="btn {current.rows.every((r) => r.done) ? 'btn-primary' : 'btn-secondary'}"
+                class="btn {exerciseDone ? 'btn-primary' : 'btn-secondary'} next"
                 onclick={() => goTo(step + 1)}
               >
-                Next exercise
+                <span class="next-label">
+                  <span class="next-kicker">{exerciseDone ? 'Next' : 'Skip to'}</span>
+                  <span class="next-name">{nextStep.exercise?.name ?? nextStep.exerciseId}</span>
+                </span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
               </button>
             {:else}
-              <button type="button" class="btn btn-primary" onclick={askFinish}>Finish workout</button>
+              <button
+                type="button"
+                class="btn {steps.every((st) => st.rows.every((r) => r.done)) ? 'btn-primary' : 'btn-secondary'} next"
+                onclick={askFinish}
+              >
+                Finish workout
+              </button>
             {/if}
           </div>
         {/if}
@@ -637,6 +817,47 @@
     {preferred}
     ontoggle={toggleExercise}
   />
+
+  <Sheet bind:open={howOpen} title={current?.exercise?.name ?? 'How to do it'}>
+    <div class="how-sheet">{@render howTo()}</div>
+  </Sheet>
+
+  <Sheet bind:open={listOpen} title="This workout">
+    <ol class="ex-list">
+      {#each steps as st, i (st.exerciseId)}
+        {@const done = st.rows.filter((r) => r.done).length}
+        <li>
+          <button type="button" class="ex-row" class:current={i === step} aria-current={i === step ? 'step' : undefined} onclick={() => goTo(i)}>
+            <span class="mark" class:all={st.rows.length > 0 && done === st.rows.length} aria-hidden="true">
+              {#if st.rows.length > 0 && done === st.rows.length}
+                <svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" /></svg>
+              {:else}
+                {i + 1}
+              {/if}
+            </span>
+            <span class="ex-text">
+              <span class="ex-name">{st.exercise?.name ?? st.exerciseId}</span>
+              <span class="ex-sets">
+                {isCardio(st.exercise) ? (done ? 'Logged' : 'Not yet') : `${done} of ${st.rows.length} ${setWord(st.rows.length)}`}
+              </span>
+            </span>
+          </button>
+        </li>
+      {/each}
+    </ol>
+    {#snippet footer()}
+      <button
+        type="button"
+        class="btn btn-secondary add-exercise"
+        onclick={() => {
+          listOpen = false
+          openPicker()
+        }}
+      >
+        + Add exercise
+      </button>
+    {/snippet}
+  </Sheet>
 </div>
 {/if}
 
@@ -661,9 +882,7 @@
     padding-left: var(--space-2);
   }
 
-  .leave svg {
-    width: 1.25rem;
-    height: 1.25rem;
+  svg {
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
@@ -671,12 +890,19 @@
     stroke-linejoin: round;
   }
 
+  .leave svg,
+  .eyebrow svg,
+  .nav svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
   .elapsed {
     font-weight: var(--weight-bold);
     font-variant-numeric: tabular-nums;
   }
 
-  /* One segment per exercise: done = filled, current = outlined. */
+  /* One segment per exercise: done = filled, current = dark. */
   .progress {
     display: flex;
     gap: var(--space-1);
@@ -702,100 +928,116 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-5) var(--space-4);
+    padding: var(--space-5) var(--space-4) var(--space-6);
   }
 
   .message {
     padding: var(--space-6) var(--space-4);
   }
 
-  .exercise {
+  .layout,
+  .focus {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--space-4);
   }
 
-  /* Closed by default: one line, so the sets stay close to the photos. */
-  .how summary {
-    min-height: var(--touch-target);
+  /* Phones: the guide lives in a sheet behind the thumbnail. */
+  .guide {
+    display: none;
+  }
+
+  /* ---- Exercise header ---- */
+  .exercise {
     display: flex;
     align-items: center;
-    color: var(--color-accent-text);
+    gap: var(--space-4);
+  }
+
+  .thumb {
+    flex: none;
+    width: 4.5rem;
+    height: 4.5rem;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-photo-bg);
+    box-shadow: var(--edge-card);
+    cursor: pointer;
+    transition: translate var(--duration-fast) var(--ease-out);
+  }
+
+  .thumb:active {
+    translate: 0 1px;
+  }
+
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .titles {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .eyebrow,
+  .how-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0;
+    border: none;
+    background: none;
+    font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     cursor: pointer;
   }
 
-  .how ol {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    margin: 0 0 var(--space-2);
-    padding-left: var(--space-5);
-    line-height: var(--leading-normal);
+  .eyebrow {
+    color: var(--color-text-muted);
   }
 
-  /* Phones: a smaller photo, so the set you're logging is on screen
-   * without scrolling (the photo letterboxes on its own background). */
-  @media (max-width: 40rem) {
-    .workout :global(.frames) {
-      max-height: 24dvh;
+  .eyebrow svg {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .how-link {
+    color: var(--color-accent-text);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .eyebrow:hover,
+    .how-link:hover {
+      text-decoration: underline;
     }
   }
 
-  .aim {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--edge-card);
-    background: var(--color-surface);
-  }
-
-  .aim p {
-    margin: 0;
-  }
-
-  .tip {
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-  }
-
-  .why summary {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--touch-target);
-    color: var(--color-accent-text);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-    cursor: pointer;
-  }
-
-  .why p {
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-  }
-
-  .step-count,
-  .muscles {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-  }
-
   h1 {
-    font-size: var(--text-title);
+    font-size: var(--text-xl);
     font-weight: var(--weight-bold);
     line-height: var(--leading-tight);
+    text-wrap: balance;
   }
 
   h1:focus {
     outline: none;
   }
 
+  .tip {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  /* ---- Sets ---- */
   .sets {
     display: flex;
     flex-direction: column;
@@ -805,113 +1047,231 @@
     list-style: none;
   }
 
-  .set {
-    display: grid;
-    grid-template-columns: auto 1fr auto auto;
-    grid-template-areas: 'num inputs check remove' 'num last check remove' 'err err err err';
+  /* Short rows: sets logged and still to do. */
+  .row {
+    display: flex;
     align-items: center;
-    column-gap: var(--space-2);
-    padding: var(--space-3) var(--space-1) var(--space-3) var(--space-3);
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 3rem;
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--edge-card);
+    border-radius: var(--radius-md);
     background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+    cursor: pointer;
     transition: background var(--duration-fast) var(--ease-out);
   }
 
-  .set.done {
+  .row.done {
     border-color: transparent;
     background: var(--color-accent-subtle);
-  }
-
-  .set-num {
-    grid-area: num;
-    width: 1.75rem;
-    color: var(--color-text-muted);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-bold);
-    text-align: center;
-  }
-
-  .inputs {
-    grid-area: inputs;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  .field {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-  }
-
-  /* Narrow enough that reps + weight stay on one line on a phone, wide
-   * enough for "187.5" at this size (so less side padding than other
-   * inputs). */
-  .field input {
-    width: 4.25rem;
-    padding: 0 var(--space-1);
     color: var(--color-text);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-bold);
-    text-align: center;
   }
 
-  .field input:disabled {
-    border-color: transparent;
-    background: none;
-    opacity: 1;
+  @media (hover: hover) and (pointer: fine) {
+    .row:hover {
+      background: var(--color-surface-sunken);
+    }
+
+    .row.done:hover {
+      background: var(--color-accent-subtle);
+      border-color: var(--color-accent);
+    }
   }
 
-  .last {
-    grid-area: last;
-    color: var(--color-text-muted);
-    font-size: var(--text-xs);
-  }
-
-  /* Big round check: outlined until done, then filled with a check. */
-  .check {
-    grid-area: check;
+  .mark {
     display: grid;
+    flex: none;
     place-items: center;
-    width: 3rem;
-    height: 3rem;
+    width: 2rem;
+    height: 2rem;
     border: 2px solid var(--color-border-strong);
     border-radius: var(--radius-full);
-    background: none;
-    color: var(--color-text-muted);
-    cursor: pointer;
-    transition:
-      background var(--duration-fast) var(--ease-out),
-      scale var(--duration-fast) var(--ease-out);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-bold);
   }
 
-  .check:active {
-    scale: 0.92;
-  }
-
-  .check[aria-pressed='true'] {
+  .row.done .mark,
+  .ex-row .mark.all {
     border-color: var(--color-accent);
     background: var(--color-accent);
     color: var(--color-on-accent);
   }
 
-  .check svg {
-    width: 1.5rem;
-    height: 1.5rem;
-    fill: none;
-    stroke: currentColor;
+  .mark svg {
+    width: 1.1rem;
+    height: 1.1rem;
     stroke-width: 3;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
-  /* Remove sits beside the check, quieter, so it isn't hit by accident. */
-  .remove {
-    grid-area: remove;
+  .row-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .row-action {
+    color: var(--color-accent-text);
+    font-size: var(--text-sm);
+  }
+
+  /* The set in focus. */
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    border: 2px solid var(--color-accent);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: 0 var(--depth-card) 0 var(--color-accent-edge);
+  }
+
+  .card.logged {
+    border-color: var(--color-border-strong);
+    box-shadow: var(--edge-card);
+  }
+
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--weight-bold);
+  }
+
+  .logged-tag {
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-accent-subtle);
+    color: var(--color-accent-text);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+  }
+
+  .last {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .inputs {
+    display: grid;
+    /* Two side by side when there's room (reps | weight), else stacked. */
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: var(--space-3) var(--space-5);
+  }
+
+  .time {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: var(--space-1);
+  }
+
+  .colon {
+    padding-top: var(--space-2);
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-extrabold);
+  }
+
+  .big {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .big input {
+    width: 5rem;
+    min-height: 3.25rem;
+    padding: 0;
+    color: var(--color-text);
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-extrabold);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-align: center;
+  }
+
+  /* Faint, so an empty box never reads as a value. */
+  .big input::placeholder {
+    color: var(--color-text-muted);
+    opacity: 0.45;
+  }
+
+  .aim {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+
+  .aim strong {
+    color: var(--color-text);
+  }
+
+  .log {
+    min-height: 3.5rem;
+    font-size: var(--text-base);
+    font-weight: var(--weight-bold);
+  }
+
+  .log svg {
+    width: 1.375rem;
+    height: 1.375rem;
+    stroke-width: 3;
+  }
+
+  .card-actions {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+    margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2));
+  }
+
+  /* Every set of this exercise logged. */
+  .done-panel {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--edge-card);
+  }
+
+  .done-mascot {
+    flex: none;
+    width: 3.5rem;
+  }
+
+  .done-title,
+  .done-next {
+    margin: 0;
+  }
+
+  .done-title {
+    font-weight: var(--weight-bold);
+  }
+
+  .done-next {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .undo {
@@ -920,11 +1280,6 @@
     gap: var(--space-2);
     margin: 0;
     color: var(--color-text-muted);
-  }
-
-  .row-error {
-    grid-area: err;
-    margin-top: var(--space-2);
   }
 
   .error {
@@ -936,39 +1291,101 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+    margin-top: calc(-1 * var(--space-2));
   }
 
-  .empty {
+  /* ---- The guide (sheet on phones, a column on wide screens) ---- */
+  .works {
+    margin: var(--space-3) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .works::first-letter {
+    text-transform: uppercase;
+  }
+
+  .guide-title {
+    margin-top: var(--space-5);
+    font-size: var(--text-base);
+    font-weight: var(--weight-bold);
+  }
+
+  .steps {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-4);
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding-left: var(--space-5);
+    line-height: var(--leading-normal);
   }
 
-  .empty p {
+  .why {
+    margin: var(--space-2) 0 0;
+    line-height: var(--leading-normal);
+  }
+
+  /* ---- Exercise list sheet ---- */
+  .ex-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
     margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ex-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 3.5rem;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--color-text);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ex-row.current {
+    border-color: var(--color-accent);
+    background: var(--color-accent-subtle);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ex-row:not(.current):hover {
+      background: var(--color-surface-sunken);
+    }
+  }
+
+  .ex-row .mark {
     color: var(--color-text-muted);
   }
 
-  /* Sticky bottom bar: exercise navigation, or the rest timer. */
-  .bottom {
-    position: sticky;
-    bottom: 0;
-    padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--color-border);
-    background: var(--color-bg);
-  }
-
-  .nav {
+  .ex-text {
     display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
+    flex-direction: column;
+    min-width: 0;
   }
 
-  .nav .btn {
-    flex: 1;
+  .ex-name {
+    font-weight: var(--weight-semibold);
   }
 
+  .ex-sets {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .add-exercise {
+    width: 100%;
+  }
+
+  /* ---- Empty, finish ---- */
+  .empty,
   .finish {
     display: flex;
     flex-direction: column;
@@ -982,5 +1399,79 @@
   .finish-actions {
     display: flex;
     gap: var(--space-3);
+  }
+
+  /* ---- Bottom bar: the next exercise, or the rest timer ---- */
+  .bottom {
+    position: sticky;
+    bottom: 0;
+    padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  .nav {
+    display: flex;
+    gap: var(--space-3);
+  }
+
+  .prev {
+    flex: none;
+    width: 3rem;
+    padding: 0;
+  }
+
+  .next {
+    flex: 1;
+    min-width: 0;
+    min-height: 3rem;
+  }
+
+  .next-label {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    line-height: 1.2;
+  }
+
+  .next-kicker {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    opacity: 0.8;
+  }
+
+  .next-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---- Wide screens: the sets, and the guide beside them ---- */
+  @media (min-width: 60rem) {
+    .workout {
+      width: min(68rem, 100%);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+      gap: var(--space-7);
+    }
+
+    .guide {
+      display: block;
+    }
+
+    .thumb,
+    .how-link {
+      display: none;
+    }
+
+    .bottom .nav {
+      max-width: calc(50% - var(--space-5));
+    }
   }
 </style>
