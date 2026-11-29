@@ -104,10 +104,14 @@ operators and bans. To let it read them:
 1. In the Home Tools app on ZimaOS, add a volume: host `/DATA/AppData`,
    container `/DATA/AppData`, read-only (it's in `zimaos-home-tools.yaml`).
    Servers made in Home Tools then work with nothing else to set.
-2. A server you set up by hand: add `"files": "<its folder>"` to
-   `games/servers/<id>.json`, the folder that holds its `server.properties`
-   as Home Tools sees it (e.g. `/DATA/AppData/big-bear-minecraft/data`;
-   mount it first if it isn't under `/DATA/AppData`). Restart Home Tools.
+2. A server you set up by hand, wherever its files live (e.g.
+   `/media/Vault/Servers/Paper`): add one more bind mount to the Home
+   Tools app, host = the folder that holds its `server.properties`,
+   container = any path, e.g. `/minecraft`. Then add
+   `"files": "/minecraft"` (the container side) to
+   `games/servers/<id>.json` and restart Home Tools (not the game).
+   Read-only is best if ZimaOS offers it; Home Tools never writes there
+   either way.
 Without the folder, the page still shows the whitelist and every action
 works; operators and bans say what's missing.
 
