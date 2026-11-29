@@ -54,7 +54,7 @@ starts/stops them. Environment (all in `deploy/zimaos-home-tools.yaml`):
 
 | Variable | Default | |
 |---|---|---|
-| `ZIMAOS_USERNAME`, `ZIMAOS_PASSWORD` | (none: creating is off) | a ZimaOS dashboard account |
+| `ZIMAOS_USERNAME`, `ZIMAOS_PASSWORD` | (none: creating is off) | a ZimaOS dashboard account; `<data>/games/zimaos-password.txt` (one line) wins over the variable. Startup logs the password's length and `$` count, never the password. |
 | `ZIMAOS_URL` | `http://<GAMES_ADDRESS>`, else `http://host.docker.internal` | the ZimaOS dashboard's address (host.docker.internal needs `extra_hosts: host.docker.internal:host-gateway`) |
 | `GAMES_STORAGE` | `/DATA/AppData` | new servers' files: `<storage>/<id>/…` (ZimaOS's own app folder) |
 | `GAMES_ADDRESS` | (none) | what players type; shown as "Join at" |

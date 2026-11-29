@@ -34,7 +34,9 @@ services:
       # Creating game servers (decision #66): a ZimaOS account (the one
       # you sign in to the dashboard with). Empty = "New server" is off.
       # Paste the password in the ZimaOS form, never into this file. Compose
-      # reads $ as a variable: write each $ in the password as $$.
+      # reads $ as a variable: write each $ in the password as $$. Or leave
+      # it empty and put the password, as is, in games/zimaos-password.txt
+      # in the data folder (wins over this; no escaping needed).
       ZIMAOS_USERNAME: ""
       ZIMAOS_PASSWORD: ""
       # What players type to reach your servers: the server's LAN IP or
