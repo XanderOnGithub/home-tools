@@ -80,6 +80,7 @@ Decided; the reasons are in `docs/decisions/` (ADRs).
     deploy/                Caddy image (HTTPS), compose + ZimaOS app files, setup steps
     .github/workflows/     CI: checks, then publish images to GHCR
     docs/decisions/        ADRs (index in its README)
+    docs/screenshots/      README screenshots (stand-in data)
     docs/adding-a-tool.md  checklist for the next tool
     data/                  runtime JSON (gitignored)
     tools/games/           Go package: game servers via the Docker API (socket proxy)

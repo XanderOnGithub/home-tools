@@ -46,7 +46,8 @@ test).
    `zimaos-caddy.local.yaml`).
 5. **Local DNS (UniFi):** Policy Table → DNS Record, type Host (A):
    `fitness.<domain>` → the server's LAN IP (likewise `games.`,
-   `discord.`). Give the server a fixed IP.
+   `discord.`, `tools.`, and `chat.` if you set up the chat). Give the
+   server a fixed IP.
    One record per tool (not a wildcard, so public subdomains like game
    servers still resolve normally).
 6. **Check:** `sudo docker ps` (SSH needs sudo for Docker on ZimaOS);
@@ -93,6 +94,21 @@ ZimaOS's own app API (the one its dashboard uses). Once:
    players can join (the first start downloads the game: minutes).
 4. Forward only the game port on your router if friends outside your home
    should join; never the admin (RCON) port.
+
+What each game asks for in the wizard, and what to know:
+
+| Game | Asks | Notes |
+| --- | --- | --- |
+| Minecraft | Software (Vanilla, Paper, Purpur, Fabric, Forge, NeoForge), version, players, difficulty, mode, whitelist, ports, MOTD, seed | Gets a random RCON password; players, console and add-ons work right away |
+| Valheim | World, password, community browser, crossplay, port | Mods (BepInEx) are a switch in the server's Settings |
+| Terraria | Vanilla or tModLoader, world, size, difficulty, players, password, Workshop mods, port | Workshop mods only with tModLoader |
+| Project Zomboid | Save name, starting rules, admin password, password, server browser, ports | RCON on 27015 (the image can't move it), random password, players over RCON |
+| 7 Days to Die | Version (stable or experimental), nightly backups, restart if it crashes | Name, password and players stay in `sdtdserver.xml`; default ports, so one per machine |
+| Enshrouded | Password, max players, port | One UDP port for game + query; files owned by user 10000 (Home Tools sets this up) |
+
+Your own cover,
+banner, icon and ZimaOS app icon for any game or server:
+[`game-art.md`](game-art.md).
 
 What gets recorded: `games/audit.jsonl` in the data folder, one line per
 create, remove, start, stop, restart, rename and console command.
@@ -148,6 +164,16 @@ Once:
 5. Open `https://chat.<domain>`. If the model isn't reachable, the page
    says why. Without `OLLAMA_URL` the Chat shortcut is hidden everywhere.
 
+Using it: anything that changes something (a restart, a whitelist, a
+Discord message, a weight) shows a card with **Cancel** and **Confirm**;
+nothing happens until Confirm is pressed, and a card expires after 10
+minutes. Type `@` to aim a message at one tool (`@games`, `@discord`,
+`@fitness`), which helps the small model pick the right action. **Voice**
+(top right) turns on the letter-by-letter blips on that device. Nothing is
+saved: the conversation lives in the open page only. The first message
+after a quiet spell takes a few seconds while Ollama loads the model back
+onto the GPU (`OLLAMA_KEEP_ALIVE=2m`).
+
 ## Discord bot
 Once:
 1. <https://discord.com/developers/applications> → New Application (the
@@ -159,8 +185,11 @@ Once:
 3. UniFi: DNS record `discord.<domain>` → the server's LAN IP.
 4. Open `https://discord.<domain>`: it should say "Connected as …". Use
    "Add to a Discord server" there (only the permissions it needs).
-5. Pick the status channels on that page. People who try `/restart` show
-   up under People → "Asked for access": tap Verify.
+5. Pick the status channels on that page. Verify the people who may run
+   `/start`, `/stop`, `/restart` and `/whitelist`: search them by name
+   under People, or wait until they try a command and tap Verify under
+   "Asked for access". The three power commands share a 2-minute cooldown
+   per server, and a server that's already starting or stopping says so.
 6. Valheim whitelist (optional): mount the folder holding the Valheim
    server's `permittedlist.txt` into Home Tools, read-write (the
    commented volume in `zimaos-home-tools.yaml`; the folder, not the
