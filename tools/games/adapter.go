@@ -33,7 +33,7 @@ type Adapter interface {
 }
 
 // adapters is every game Home Tools can create, in catalog order.
-var adapters = []Adapter{minecraftAdapter{}, valheimAdapter{}}
+var adapters = []Adapter{minecraftAdapter{}, valheimAdapter{}, terrariaAdapter{}, zomboidAdapter{}, sevenDaysAdapter{}, enshroudedAdapter{}}
 
 // adapterFor returns g's adapter, or nil when it has none.
 func adapterFor(g Game) Adapter {
@@ -116,6 +116,17 @@ type Build struct {
 	Env     map[string]string
 	Ports   []Port
 	Volumes []Volume
+	// Command, when set, replaces the image's arguments (Terraria takes
+	// its world and players as flags, not environment variables).
+	Command []string
+	// Console keeps stdin open with a terminal: servers that read commands
+	// from it (Terraria) quit when it's closed.
+	Console bool
+	// Owner is the user and group the image runs as, when it isn't root
+	// and can't fix its folders itself (Enshrouded runs as 10000:10000).
+	// The core creates the volume folders with that owner before the
+	// first start; Docker would make them root's.
+	Owner *Owner
 	// ReadyLog is a piece of the log line the game prints once players can
 	// join ("Done (" for Minecraft).
 	ReadyLog string
@@ -134,6 +145,9 @@ type Port struct {
 	Protocol string `json:"protocol"` // "tcp" or "udp"
 	Label    string `json:"label"`    // "Game", "RCON (admin)"
 }
+
+// Owner is a numeric user and group.
+type Owner struct{ UID, GID int }
 
 // Volume is a folder inside the server's storage folder, mounted at Target.
 type Volume struct {
@@ -264,4 +278,12 @@ func optionLabel(fields []Field, key, val string) string {
 		}
 	}
 	return val
+}
+
+// setOrNone is an optional password in the review step.
+func setOrNone(password string) string {
+	if password != "" {
+		return "Set (hidden)"
+	}
+	return "None"
 }

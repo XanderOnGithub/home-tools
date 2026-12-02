@@ -11,7 +11,7 @@ root `AGENTS.md` first; this file is what's specific to games.
 | `model.go` | `Server` (`id, name, game, container`), `Game` enum, `Validate`. |
 | `store.go` | Loads `data/games/servers/*.json` at startup (a file that doesn't load is skipped and listed by `Broken`, #71); `SaveServer`. |
 | `docker.go` | Docker Engine API client: plain `net/http` over a unix socket, API `v1.41`; `Inspect`, `Do` (start/stop/restart), `Logs` (follow), `LogsSince` (timestamped, no follow) (+ `demux` for Docker's multiplexed stream). |
-| `players.go` | Who's online: Minecraft over RCON (`list uuids`, falls back to `list`); Valheim's slots over A2S. |
+| `players.go` | Who's online: Minecraft over RCON (`list uuids`, falls back to `list`); Valheim's slots over A2S; Project Zomboid over RCON (`players`); Enshrouded over A2S. Terraria and 7 Days to Die come from the log (`activity.go`). |
 | `activity.go` | Joins/leaves and Valheim's online players, parsed from the Docker log on demand (#40). |
 | `console.go` | Minecraft console + whitelist over RCON (#41): the routes the Discord bot uses. |
 | `minecraft.go` | Minecraft control (#69): reads ops/whitelist/bans/`server.properties` from the server's folder (#68, never writes), world settings over one RCON login, player actions and world changes as RCON commands, renaming. |
@@ -29,7 +29,7 @@ root `AGENTS.md` first; this file is what's specific to games.
 | `permitted.go` | Valheim's whitelist: edits `permittedlist.txt` in place (atomic replace, comments and file mode kept) (#42). |
 | `art.go` | Server art (#58): covers and icons dropped into `data/games/art/`, looked up per server then per game. |
 | `adapter.go` | Game adapters (#66): `Adapter` (`Info`, `Fields`, `Build`), the `adapters` registry, the field schema the wizard draws, `checkValues` (strict, like JSON bodies). |
-| `adapter_minecraft.go`, `adapter_valheim.go` | One per game: catalog entry, settings, the container they become (`itzg/minecraft-server`, `lloesche/valheim-server`), the log line that means "ready". |
+| `adapter_minecraft.go`, `adapter_valheim.go`, `adapter_terraria.go`, `adapter_zomboid.go`, `adapter_7dtd.go`, `adapter_enshrouded.go` | One per game: catalog entry, settings, the container they become (`itzg/minecraft-server`, `lloesche/valheim-server`, `ryshe/terraria:vanilla-latest` or `jacobsmile/tmodloader1.4`, `danixu86/project-zomboid-dedicated-server`, `vinanrra/7dtd-server`, `sknnr/enshrouded-dedicated-server`), the log line that means "ready". A `Build` may also set a `Command`, `Console` (tty + stdin, Terraria) and an `Owner` (folders made and chowned before the first start, Enshrouded runs as 10000). (#73) |
 | `zimaos.go` | ZimaOS app API client (sign-in, list/install/uninstall apps); the endpoint list is in its doc comment. |
 | `deploy.go` | `Deployer`: checks a request (fields, game rules, names, ports), writes the compose file (JSON = YAML), installs it, registers the server, waits until it runs and is ready; removing. |
 | `manage.go` | HTTP routes for the catalog, check, deploy jobs, discovery and removing. |
@@ -142,11 +142,16 @@ Drop pictures into `data/games/art/` (create it; no restart needed):
 
     minecraft.jpg          cover for every Minecraft server (tall, 3:4 looks best)
     valheim.jpg            cover for every Valheim server
+                           (also terraria, zomboid, 7dtd, enshrouded: the game IDs)
     summercraft.png        this server's own cover; beats the game's
     minecraft-icon.png     square icon (server page header); <id>-icon.* works too
 
 `.webp`, `.jpg`, `.jpeg` or `.png`. Servers without one show a drawn
 scene. Official game art is for your own server; it's not in the repo.
+Games also have `<game>-banner.*` (the catalog's 3:2 picture) and
+`<game>-app.*` (the ZimaOS app icon, served at
+`/api/games/<game>/art/app` and used when `DOMAIN` is set). Every slot
+with its size: `deploy/game-art.md`.
 
 ## Docker access
 - The server talks to Docker only through the socket proxy

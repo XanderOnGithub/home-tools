@@ -147,6 +147,17 @@ var (
 	vhCharacter = regexp.MustCompile(`Got character ZDOID from (.+) : (-?\d+):(-?\d+)\s*$`)
 	vhAbandoned = regexp.MustCompile(`Destroying abandoned non persistent zdo -?\d+:\d+ owner (-?\d+)\s*$`)
 	vhConns     = regexp.MustCompile(`Connections (\d+) ZDOS:`)
+	// Terraria (vanilla and tModLoader):
+	//
+	//	Ragnhild has joined.
+	//	Ragnhild has left.
+	trJoinLeave = regexp.MustCompile(`^(?:: )?([^<\s].{0,39}) has (joined|left)\.\s*$`)
+	// 7 Days to Die (the console log, as the image tails it):
+	//
+	//	... INF PlayerSpawnedInWorld (reason: JoinMultiplayer, position: ...): EntityID=171, ..., PlayerName='Ragnhild', ...
+	//	... INF Player disconnected: EntityID=171, ..., PlayerName='Ragnhild', ...
+	sdJoin  = regexp.MustCompile(`PlayerSpawnedInWorld \(reason: (?:JoinMultiplayer|EnterMultiplayer).*PlayerName='([^']+)'`)
+	sdLeave = regexp.MustCompile(`Player disconnected: .*PlayerName='([^']+)'`)
 )
 
 func (sa *serverActivity) parse(game Game, at time.Time, text string) {
@@ -158,6 +169,20 @@ func (sa *serverActivity) parse(game Game, at time.Time, text string) {
 			} else {
 				sa.leave(at, m[1])
 			}
+		}
+	case GameTerraria:
+		if m := trJoinLeave.FindStringSubmatch(text); m != nil {
+			if m[2] == "joined" {
+				sa.join(at, m[1])
+			} else {
+				sa.leave(at, m[1])
+			}
+		}
+	case GameSevenDays:
+		if m := sdJoin.FindStringSubmatch(text); m != nil {
+			sa.join(at, m[1])
+		} else if m := sdLeave.FindStringSubmatch(text); m != nil {
+			sa.leave(at, m[1])
 		}
 	case GameValheim:
 		if m := vhCharacter.FindStringSubmatch(text); m != nil {

@@ -7,6 +7,7 @@
 <script lang="ts">
   import type { CatalogGame } from '@/features/new-server'
   import { GameCover } from '@/features/servers/game-cover'
+  import { gameArtUrl } from '@/features/servers'
 
   let { games, onpick }: { games: CatalogGame[]; onpick: (g: CatalogGame) => void } = $props()
 
@@ -16,6 +17,13 @@
     if (!q) return games
     return games.filter((g) => [g.name, g.tagline, ...(g.keywords ?? [])].some((s) => s.toLowerCase().includes(q)))
   })
+
+  /** The catalog's picture: the game's banner (3:2), else its cover (cropped), else the drawing. */
+  function catalogArt(game: CatalogGame): string | null {
+    if (game.art?.includes('banner')) return gameArtUrl(game.id, 'banner')
+    if (game.art?.includes('cover')) return gameArtUrl(game.id, 'cover')
+    return null
+  }
 </script>
 
 <div class="picker">
@@ -29,7 +37,7 @@
       {#each shown as game (game.id)}
         <li>
           <button type="button" class="game pressable" onclick={() => onpick(game)}>
-            <span class="art"><GameCover game={game.id} /></span>
+            <span class="art"><GameCover game={game.id} src={catalogArt(game)} /></span>
             <span class="text">
               <span class="name">{game.name}</span>
               <span class="tagline">{game.tagline}</span>

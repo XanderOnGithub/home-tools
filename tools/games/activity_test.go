@@ -26,6 +26,17 @@ func TestActivityParse(t *testing.T) {
 			{3, "[18:03:00] [Server thread/INFO]: Steve left the game"},
 			{4, "[18:04:00] [Server thread/INFO]: <Alex> Steve joined the game"}, // chat, not a join
 		}, []string{"Alex"}, []string{"Steve leave", "Alex join", "Steve join"}},
+		{"terraria join and leave", GameTerraria, []line{
+			{1, "Ragnhild has joined."},
+			{2, ": Bob has joined."},
+			{3, "Ragnhild has left."},
+			{4, "<Bob> Alice has joined."}, // chat, not a join
+		}, []string{"Bob"}, []string{"Ragnhild leave", "Bob join", "Ragnhild join"}},
+		{"7 days to die join and leave", GameSevenDays, []line{
+			{1, "2026-10-08T18:01:00 120.5 INF PlayerSpawnedInWorld (reason: JoinMultiplayer, position: 10, 61, 20): EntityID=171, PltfmId='Steam_1', CrossId='EOS_1', OwnerID='Steam_1', PlayerName='Ragnhild', ClientNumber='1'"},
+			{2, "2026-10-08T18:02:00 180.5 INF PlayerSpawnedInWorld (reason: Died, position: 10, 61, 20): EntityID=171, PltfmId='Steam_1', CrossId='EOS_1', OwnerID='Steam_1', PlayerName='Ragnhild', ClientNumber='1'"},
+			{3, "2026-10-08T18:03:00 240.5 INF Player disconnected: EntityID=171, PltfmId='Steam_1', CrossId='EOS_1', OwnerID='Steam_1', PlayerName='Ragnhild', ClientNumber='1'"},
+		}, nil, []string{"Ragnhild leave", "Ragnhild join"}},
 		{"minecraft renamed player", GameMinecraft, []line{
 			{1, "[18:01:00] [Server thread/INFO]: Steve (formerly known as Alex) joined the game"},
 		}, []string{"Steve"}, []string{"Steve join"}},

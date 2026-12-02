@@ -7,7 +7,7 @@
 <script lang="ts">
   import { Card } from '@home-tools/ui/components/card'
   import { getDiscovered, type Discovered } from '@/features/new-server'
-  import { GAMES } from '@/features/servers'
+  import { GAMES, gameArtUrl } from '@/features/servers'
   import { GameIcon } from '@/features/servers/game-icon'
 
   let found = $state<Discovered[]>([])
@@ -24,7 +24,7 @@
       <ul>
         {#each found as app (app.app)}
           <li>
-            <GameIcon game={app.game} />
+            <GameIcon game={app.game} src={gameArtUrl(app.game, 'icon')} />
             <span class="text">
               <span class="name">{app.title}</span>
               <span class="meta">{GAMES[app.game]} · {app.status === 'running' ? 'Running' : 'Not running'} · {app.image}</span>

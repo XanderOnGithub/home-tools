@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -37,6 +38,10 @@ type Deployer struct {
 	// IP), shown with each managed server's port. "" = not shown.
 	Address string
 	TZ      string // passed to new servers so their logs use local time
+	// PublicURL is the games tool as browsers reach it
+	// ("https://games.<DOMAIN>"), for the owner's ZimaOS app icons; "" =
+	// the repo's icons.
+	PublicURL string
 
 	store  *Store
 	docker *Docker
@@ -226,6 +231,12 @@ func (d *Deployer) compose(info GameInfo, srv Server, v Values, b Build) ([]byte
 		"deploy":            map[string]any{"resources": map[string]any{"limits": limits}},
 		"labels":            map[string]string{"home-tools.server": srv.ID, "home-tools.game": string(srv.Game)},
 	}
+	if len(b.Command) > 0 {
+		service["command"] = b.Command
+	}
+	if b.Console {
+		service["stdin_open"], service["tty"] = true, true
+	}
 	main := map[string]any{
 		"name":     srv.ID,
 		"services": map[string]any{srv.ID: service},
@@ -237,13 +248,44 @@ func (d *Deployer) compose(info GameInfo, srv Server, v Values, b Build) ([]byte
 			"category":    "Games",
 			"author":      "Home Tools",
 			"developer":   "Home Tools",
-			"icon":        "https://raw.githubusercontent.com/XanderOnGithub/home-tools/main/deploy/icons/zimaos-" + string(srv.Game) + ".png",
+			"icon":        d.appIcon(srv.Game),
 			"port_map":    "",
 			"index":       "/",
 			"scheme":      "http",
 		},
 	}
 	return json.MarshalIndent(main, "", "  ")
+}
+
+// appIcon is the ZimaOS app's icon: the owner's art/<game>-app.* served
+// by the games tool when there is one and PublicURL says where that is
+// (ZimaOS's dashboard loads it in the browser), else the repo's drawing.
+func (d *Deployer) appIcon(g Game) string {
+	if d.PublicURL != "" && d.store != nil {
+		if p, _ := d.store.GameArtPath(g, ArtApp); p != "" {
+			return d.PublicURL + "/api/games/" + string(g) + "/art/app"
+		}
+	}
+	return "https://raw.githubusercontent.com/XanderOnGithub/home-tools/main/deploy/icons/zimaos-" + string(g) + ".png"
+}
+
+// prepareFolders creates b's volume folders owned by b.Owner, for images
+// that don't run as root. Nothing to do for the others: Docker creates
+// missing bind folders itself, as root, which is what they run as.
+func prepareFolders(storage string, b Build) error {
+	if b.Owner == nil {
+		return nil
+	}
+	for _, vol := range b.Volumes {
+		dir := path.Join(storage, vol.Sub)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		if err := os.Chown(dir, b.Owner.UID, b.Owner.GID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // slug turns a server name into an ID: "Summer Craft!" → "summer-craft".
@@ -422,6 +464,12 @@ func (d *Deployer) run(job *Job, p plan) {
 	srv := p.server
 
 	d.set(job, 1, StepRunning, "")
+	if err := prepareFolders(srv.Managed.Storage, p.build); err != nil {
+		d.log.Error("prepare folders", "server", srv.ID, "err", err)
+		d.audit.Record("create", srv.ID, false, err.Error())
+		d.set(job, 1, StepFailed, "Home Tools couldn't prepare the server's folders ("+err.Error()+"). Is "+d.storage+" mounted into Home Tools?")
+		return
+	}
 	ictx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	err := d.zima.Install(ictx, p.compose, false)
 	cancel()

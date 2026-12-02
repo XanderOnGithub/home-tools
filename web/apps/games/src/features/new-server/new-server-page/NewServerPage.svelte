@@ -30,6 +30,7 @@
   import { SettingsForm } from '@/features/new-server/settings-form'
   import { GameIcon } from '@/features/servers/game-icon'
   import { liveServers } from '@/features/servers/live-servers'
+  import { gameArtUrl } from '@/features/servers'
 
   type Step = 'game' | 'settings' | 'review' | 'progress'
 
@@ -149,7 +150,7 @@
   let failedDuringInstall = $derived(job?.done && job.error && job.steps[2]?.state !== 'done')
 </script>
 
-{#snippet icon()}<GameIcon game={game!.id} />{/snippet}
+{#snippet icon()}<GameIcon game={game!.id} src={game!.art?.includes('icon') ? gameArtUrl(game!.id, 'icon') : null} />{/snippet}
 
 <PageHeader {title} {description} back={{ href: '/', label: 'Servers' }} leading={game && step !== 'game' ? icon : undefined} />
 
