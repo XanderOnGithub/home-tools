@@ -325,3 +325,74 @@ func TestPlaytimeFromSavedLogs(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchServerLoosely(t *testing.T) {
+	all := []gameServer{
+		{ID: "minecraft", Name: "Starport", Game: "minecraft"},
+		{ID: "valheim", Name: "Viking Night", Game: "valheim"},
+	}
+	for ref, want := range map[string]string{
+		"Starport":                      "minecraft",
+		"the Starport Minecraft server": "minecraft",
+		"starport minecraft":            "minecraft",
+		"minecraft":                     "minecraft",
+		"my minecraft world":            "minecraft",
+		"viking":                        "valheim",
+		"Viking Night server":           "valheim",
+		"":                              "",
+		"terraria":                      "",
+	} {
+		got, ok := matchServer(all, ref)
+		if got.ID != want || ok != (want != "") {
+			t.Errorf("matchServer(%q) = %q, %v; want %q", ref, got.ID, ok, want)
+		}
+	}
+	// Two servers of one game: the game alone isn't enough.
+	two := append(all, gameServer{ID: "creative", Name: "Creative", Game: "minecraft"})
+	if _, ok := matchServer(two, "the minecraft server"); ok {
+		t.Error("guessed between two Minecraft servers")
+	}
+	if got, _ := matchServer(two, "creative minecraft"); got.ID != "creative" {
+		t.Errorf("got %q", got.ID)
+	}
+}
+
+func TestPromiseWithoutCardIsRetried(t *testing.T) {
+	c, model, _ := setup(t,
+		Message{Role: "assistant", Content: `I'll restart it. Confirm with "Yes" when you see the prompt.`},
+		call("manage_game_server", `{"server":"Viking Night","action":"restart"}`))
+	events := reply(t, c, "restart viking night")
+	var types []string
+	for _, e := range events {
+		types = append(types, e.Type)
+	}
+	if fmt.Sprint(types) != "[token reset tool action]" {
+		t.Errorf("events = %v", types)
+	}
+	if last := model.seen[1][len(model.seen[1])-1]; last.Role != "user" || !strings.Contains(last.Content, "didn't call a tool") {
+		t.Errorf("model was told %+v", last)
+	}
+}
+
+func TestPromiseTwiceIsAnError(t *testing.T) {
+	promise := Message{Role: "assistant", Content: "A confirmation prompt will now appear."}
+	c, _, _ := setup(t, promise, promise)
+	err := c.Reply(context.Background(), ann, []Message{{Role: "user", Content: "restart it"}}, nil, func(Event) {})
+	if err == nil || !strings.Contains(err.Error(), "no Confirm card") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestPromises(t *testing.T) {
+	for text, want := range map[string]bool{
+		`Just confirm with a "Yes" when you see the prompt.`:                true,
+		"A confirmation prompt will now appear. Please confirm to proceed.": true,
+		"Press Confirm on the card and it restarts.":                        true,
+		"I can't confirm who was on last, the logs don't say.":              false,
+		"Starport is running with 2 players.":                               false,
+	} {
+		if promisesCard(text) != want {
+			t.Errorf("promisesCard(%q) = %v", text, !want)
+		}
+	}
+}

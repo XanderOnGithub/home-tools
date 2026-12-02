@@ -8,6 +8,7 @@ export type ChatEvent =
   | { type: 'tool'; label: string; area: string }
   | { type: 'action'; action: Action }
   | { type: 'error'; message: string }
+  | { type: 'reset' }
   | { type: 'done' }
 
 /** What the model is sent: text only, with how each card went. */
