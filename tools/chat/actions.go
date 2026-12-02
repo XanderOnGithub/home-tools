@@ -34,6 +34,7 @@ type ActionView struct {
 	Details []Detail    `json:"details"`
 	Warning string      `json:"warning,omitempty"`
 	Verb    string      `json:"verb"`
+	Area    string      `json:"area"` // games, discord, fitness: whose mascot the card shows
 	State   ActionState `json:"state"`
 	Result  string      `json:"result,omitempty"` // done: what happened; failed: why
 	Expires time.Time   `json:"expires"`
@@ -64,7 +65,7 @@ func (a *Actions) Add(act *Action, user string, now time.Time) ActionView {
 	b := make([]byte, 12)
 	rand.Read(b)
 	v := ActionView{ID: hex.EncodeToString(b), Title: act.Title, Details: act.Details, Warning: act.Warning,
-		Verb: act.Verb, State: Pending, Expires: now.Add(actionTTL)}
+		Verb: act.Verb, Area: act.Area, State: Pending, Expires: now.Add(actionTTL)}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for id, x := range a.byID {

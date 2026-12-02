@@ -21,12 +21,14 @@ import (
 type fakeModel struct {
 	replies []Message
 	seen    [][]Message
+	tools   [][]Spec
 }
 
 func (f *fakeModel) Name() string                { return "fake" }
 func (f *fakeModel) Check(context.Context) error { return nil }
-func (f *fakeModel) Chat(_ context.Context, msgs []Message, _ []Spec, onToken func(string)) (Message, error) {
+func (f *fakeModel) Chat(_ context.Context, msgs []Message, tools []Spec, onToken func(string)) (Message, error) {
 	f.seen = append(f.seen, append([]Message(nil), msgs...))
+	f.tools = append(f.tools, tools)
 	if len(f.seen) > len(f.replies) {
 		return Message{}, errors.New("no more replies")
 	}
@@ -104,7 +106,7 @@ var ann = users.User{ID: "ann", Name: "Ann", Color: "green", Units: users.UnitsM
 func reply(t *testing.T, c *Chat, text string) []Event {
 	t.Helper()
 	var events []Event
-	err := c.Reply(context.Background(), ann, []Message{{Role: "user", Content: text}}, func(e Event) { events = append(events, e) })
+	err := c.Reply(context.Background(), ann, []Message{{Role: "user", Content: text}}, nil, func(e Event) { events = append(events, e) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,5 +273,35 @@ func TestWarningsOnly(t *testing.T) {
 	got := model.seen[1][len(model.seen[1])-1].Content
 	if !strings.Contains(got, "Can't keep up") || strings.Contains(got, "Got connection") {
 		t.Errorf("model was told %q", got)
+	}
+}
+
+func TestTagsNarrowTheTools(t *testing.T) {
+	c, model, _ := setup(t, call("workout_summary", `{}`), Message{Role: "assistant", Content: "ok"})
+	var events []Event
+	err := c.Reply(context.Background(), ann, []Message{{Role: "user", Content: "what's up"}}, []string{"games"}, func(e Event) { events = append(events, e) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range model.tools[0] {
+		if !strings.HasPrefix(s.Function.Name, "game") && !strings.HasPrefix(s.Function.Name, "manage_game") &&
+			!strings.HasPrefix(s.Function.Name, "minecraft") && !strings.HasPrefix(s.Function.Name, "valheim") {
+			t.Errorf("@games offered %s", s.Function.Name)
+		}
+	}
+	// A tool outside the tag isn't run, even if the model calls it.
+	if got := model.seen[1][len(model.seen[1])-1].Content; !strings.Contains(got, "no tool called workout_summary") {
+		t.Errorf("model was told %q", got)
+	}
+	if len(events) != 1 || events[0].Type != "token" {
+		t.Errorf("events = %+v", events)
+	}
+}
+
+func TestEventsSayWhoseTool(t *testing.T) {
+	c, _, _ := setup(t, call("manage_game_server", `{"server":"valheim","action":"restart"}`))
+	events := reply(t, c, "restart valheim")
+	if events[0].Data.(map[string]string)["area"] != "games" || events[1].Data.(ActionView).Area != "games" {
+		t.Errorf("events = %+v", events)
 	}
 }

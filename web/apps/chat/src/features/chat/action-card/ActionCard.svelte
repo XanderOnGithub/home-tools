@@ -7,6 +7,8 @@
 <script lang="ts">
   import { api, ApiError } from '@home-tools/ui/api'
   import { Badge } from '@home-tools/ui/components/badge'
+  import { ToolMascot } from '@home-tools/ui/tool-mascot'
+  import { tagById } from '../tags'
   import type { Action } from '../types'
 
   let { action, onchange }: { action: Action; onchange: (a: Action) => void } = $props()
@@ -40,12 +42,16 @@
   } as const
 
   let badge = $derived(BADGES[action.state])
+  let tag = $derived(tagById(action.area))
   let open = $derived(action.state === 'pending' || action.state === 'running')
 </script>
 
 <article class="action" class:open aria-label={action.title}>
   <header>
-    <h3>{action.title}</h3>
+    <h3>
+      {#if tag}<span class="mini" data-accent={tag.tool.color} title={tag.tool.name}><ToolMascot tool={tag.tool} /></span>{/if}
+      {action.title}
+    </h3>
     <Badge tone={badge.tone} dot={open} pulse={action.state === 'running'}>{badge.text}</Badge>
   </header>
 
@@ -108,9 +114,17 @@
   }
 
   h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     margin: 0;
     font-size: var(--text-md);
     font-weight: var(--weight-bold);
+  }
+
+  .mini {
+    flex: none;
+    width: 1.75rem;
   }
 
   dl {

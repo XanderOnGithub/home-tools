@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,7 +26,8 @@ type Chat struct {
 	model   Model
 	api     *Internal
 	tools   map[string]Tool
-	specs   []Spec
+	specs   []Spec            // every tool
+	byArea  map[string][]Spec // a tag's tools only
 	actions *Actions
 	log     *slog.Logger
 	now     func() time.Time
@@ -33,10 +35,11 @@ type Chat struct {
 
 // New returns the chat. api reaches the other tools (Internal).
 func New(model Model, api *Internal, log *slog.Logger) *Chat {
-	c := &Chat{model: model, api: api, tools: map[string]Tool{}, actions: NewActions(), log: log, now: time.Now}
+	c := &Chat{model: model, api: api, tools: map[string]Tool{}, byArea: map[string][]Spec{}, actions: NewActions(), log: log, now: time.Now}
 	all := Tools()
 	for _, t := range all {
 		c.tools[t.Name] = t
+		c.byArea[t.Area] = append(c.byArea[t.Area], specs([]Tool{t})...)
 	}
 	c.specs = specs(all)
 	return c
@@ -69,13 +72,24 @@ You're talking with %s. They use %s. It is %s.
 // Reply answers the last message of history, streaming events to emit.
 // Read tools run at once; a change tool becomes an action card and ends
 // the reply (the card says what will happen, so the model needn't).
-func (c *Chat) Reply(ctx context.Context, u users.User, history []Message, emit func(Event)) error {
+//
+// areas, when given (the message's @tags), narrow the model's tools to
+// those areas': fewer to choose from, so a small model picks faster and
+// better, and a shorter prompt to read.
+func (c *Chat) Reply(ctx context.Context, u users.User, history []Message, areas []string, emit func(Event)) error {
 	now := c.now()
+	tools := c.specs
+	if len(areas) > 0 {
+		tools = nil
+		for _, a := range areas {
+			tools = append(tools, c.byArea[a]...)
+		}
+	}
 	env := Env{API: c.api, User: u, Now: now}
 	msgs := append([]Message{{Role: "system", Content: system(u, now)}}, history...)
 
 	for range maxSteps {
-		reply, err := c.model.Chat(ctx, msgs, c.specs, func(t string) { emit(Event{"token", map[string]string{"text": t}}) })
+		reply, err := c.model.Chat(ctx, msgs, tools, func(t string) { emit(Event{"token", map[string]string{"text": t}}) })
 		if err != nil {
 			return err
 		}
@@ -94,17 +108,21 @@ func (c *Chat) Reply(ctx context.Context, u users.User, history []Message, emit 
 				continue
 			}
 			t, ok := c.tools[name]
+			if ok && len(areas) > 0 && !slices.Contains(areas, t.Area) {
+				ok = false // not offered this time
+			}
 			if !ok {
 				answer("There's no tool called " + name + ".")
 				continue
 			}
-			emit(Event{"tool", map[string]string{"label": t.Label}})
+			emit(Event{"tool", map[string]string{"label": t.Label, "area": t.Area}})
 			if t.Plan != nil {
 				act, err := t.Plan(ctx, env, call.Function.Arguments)
 				if err != nil {
 					answer("Couldn't prepare that: " + err.Error())
 					continue
 				}
+				act.Area = t.Area
 				emit(Event{"action", c.actions.Add(act, u.ID, now)})
 				proposed = true
 				answer("Shown to " + u.Name + " with a Confirm button. Not done yet.")

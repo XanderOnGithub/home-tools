@@ -21,6 +21,7 @@ type Tool struct {
 	Description string          // one sentence: small models read every word
 	Params      json.RawMessage // JSON schema of the arguments
 	Label       string          // shown while it runs: "Checking game servers"
+	Area        string          // whose tool it is: games, discord, fitness (a tag narrows to it)
 	Read        func(ctx context.Context, env Env, args json.RawMessage) (string, error)
 	Plan        func(ctx context.Context, env Env, args json.RawMessage) (*Action, error)
 }
@@ -39,6 +40,7 @@ type Action struct {
 	Details []Detail // what exactly will happen
 	Warning string   // optional: "2 people are playing"
 	Verb    string   // the button while it runs: "Restarting"
+	Area    string   // whose tool made it (set by the chat)
 	// Run does it. Arguments were checked and resolved by Plan, so Run
 	// only calls the tool's API.
 	Run func(ctx context.Context) (string, error)
@@ -85,26 +87,26 @@ func enum(desc string, values ...string) map[string]any {
 // Tools returns every tool, grouped so a small model sees few of them
 // (one manage_game_server instead of start/stop/restart).
 func Tools() []Tool {
-	return []Tool{
-		// Games
-		gameServersTool(),
-		gameServerInfoTool(),
-		manageGameServerTool(),
-		minecraftPlayerTool(),
-		minecraftWorldTool(),
-		minecraftSettingTool(),
-		valheimListTool(),
-		// Discord
-		discordBotTool(),
-		discordSendTool(),
-		discordManageTool(),
-		// Fitness
-		workoutTool(),
-		fitnessInfoTool(),
-		logWeightTool(),
-		setRoutineDayTool(),
+	areas := []struct {
+		name  string
+		tools []Tool
+	}{
+		{"games", []Tool{gameServersTool(), gameServerInfoTool(), manageGameServerTool(), minecraftPlayerTool(), minecraftWorldTool(), minecraftSettingTool(), valheimListTool()}},
+		{"discord", []Tool{discordBotTool(), discordSendTool(), discordManageTool()}},
+		{"fitness", []Tool{workoutTool(), fitnessInfoTool(), logWeightTool(), setRoutineDayTool()}},
 	}
+	var out []Tool
+	for _, a := range areas {
+		for _, t := range a.tools {
+			t.Area = a.name
+			out = append(out, t)
+		}
+	}
+	return out
 }
+
+// Areas are the tags a message can carry (@games, @discord, @fitness).
+var Areas = []string{"games", "discord", "fitness"}
 
 // specs is how the tools are described to the model.
 func specs(tools []Tool) []Spec {

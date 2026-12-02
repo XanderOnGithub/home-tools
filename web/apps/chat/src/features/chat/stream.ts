@@ -5,7 +5,7 @@ import type { Action, ChatMessage } from './types'
 
 export type ChatEvent =
   | { type: 'token'; text: string }
-  | { type: 'tool'; label: string }
+  | { type: 'tool'; label: string; area: string }
   | { type: 'action'; action: Action }
   | { type: 'error'; message: string }
   | { type: 'done' }
@@ -19,6 +19,7 @@ function forModel(m: ChatMessage): { role: string; content: string } {
 export async function streamChat(
   user: string,
   messages: ChatMessage[],
+  tags: string[],
   signal: AbortSignal,
   on: (e: ChatEvent) => void,
 ): Promise<void> {
@@ -27,7 +28,7 @@ export async function streamChat(
     res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user, messages: messages.map(forModel) }),
+      body: JSON.stringify({ user, messages: messages.map(forModel), ...(tags.length ? { tags } : {}) }),
       signal,
     })
   } catch (e) {
