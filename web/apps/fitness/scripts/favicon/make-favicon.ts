@@ -34,6 +34,7 @@ const BOX: Record<string, string> = {
   fitness: '2 2 96 96',
   games: '2 2 96 96',
   discord: '0 -18 112 112',
+  chat: '-2 -24 104 124',
   tools: '-4 -6 108 108',
 }
 const box = (tool: Tool) => BOX[tool.id] ?? '0 0 100 100'

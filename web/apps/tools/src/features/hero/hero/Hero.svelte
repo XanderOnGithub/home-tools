@@ -7,8 +7,9 @@
   import { ToolMascot } from '@home-tools/ui/tool-mascot'
   import { HOME, TOOLS } from '@home-tools/ui/tools'
 
-  // Corners, in the order of the cover; delays keep them from bobbing in sync.
-  const cast = [...TOOLS, HOME].map((tool, i) => ({ tool, spot: `spot-${i + 1}`, delay: i * 1.3 }))
+  // Corners, in the order of the cover (the four on it; optional tools
+  // aren't); delays keep them from bobbing in sync.
+  const cast = [...TOOLS.filter((t) => !t.optional), HOME].map((tool, i) => ({ tool, spot: `spot-${i + 1}`, delay: i * 1.3 }))
 </script>
 
 <section class="hero" aria-labelledby="hero-title">

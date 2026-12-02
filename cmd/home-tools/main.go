@@ -8,10 +8,12 @@
 // variable (a secret: never a flag, which shows up in `ps`). TZ sets the
 // local time zone (e.g. America/New_York); unset = UTC. DOMAIN (or
 // -domain) is the domain the tools live under; only <tool>.<DOMAIN> is
-// served (decision #48: DNS rebinding).
+// served (decision #48: DNS rebinding). OLLAMA_URL turns on the chat
+// tool (decision #74), OLLAMA_MODEL picks its model.
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -35,9 +37,11 @@ import (
 	"github.com/XanderOnGithub/home-tools/internal/hostroute"
 	"github.com/XanderOnGithub/home-tools/internal/httpx"
 	"github.com/XanderOnGithub/home-tools/internal/users"
+	"github.com/XanderOnGithub/home-tools/tools/chat"
 	"github.com/XanderOnGithub/home-tools/tools/discord"
 	"github.com/XanderOnGithub/home-tools/tools/fitness"
 	"github.com/XanderOnGithub/home-tools/tools/games"
+	chatweb "github.com/XanderOnGithub/home-tools/web/apps/chat"
 	discordweb "github.com/XanderOnGithub/home-tools/web/apps/discord"
 	fitnessweb "github.com/XanderOnGithub/home-tools/web/apps/fitness"
 	gamesweb "github.com/XanderOnGithub/home-tools/web/apps/games"
@@ -50,12 +54,13 @@ var version = "dev"
 
 // config is everything the command line sets.
 type config struct {
-	addr    string // listen address
-	domain  string // only serve <tool>.<domain>; "" = any domain (local dev)
-	dataDir string // one subfolder per tool
-	tool    string // serve only this tool (local dev); "" = route by subdomain
-	docker  string // Docker API socket for games (the socket proxy's); "" = none
-	games   string // games API base URL for the Discord bot; "" = this server
+	addr     string // listen address
+	domain   string // only serve <tool>.<domain>; "" = any domain (local dev)
+	dataDir  string // one subfolder per tool
+	tool     string // serve only this tool (local dev); "" = route by subdomain
+	docker   string // Docker API socket for games (the socket proxy's); "" = none
+	games    string // games API base URL for the Discord bot; "" = this server
+	toolsURL string // the other tools' API for the chat; "" = this server
 }
 
 func main() {
@@ -66,6 +71,7 @@ func main() {
 	flag.StringVar(&cfg.tool, "tool", "", "serve only this tool, on every host (local dev: localhost has no subdomain); empty = route by subdomain")
 	flag.StringVar(&cfg.docker, "docker", "", "Docker API unix socket for the games tool (the socket proxy's); empty = games can't see or control servers")
 	flag.StringVar(&cfg.games, "games-url", "", "games API the Discord bot calls (e.g. http://127.0.0.1:8081 in local dev); empty = this server")
+	flag.StringVar(&cfg.toolsURL, "tools-url", "", "server the chat calls for games, discord and fitness (local dev, e.g. http://127.0.0.1:8081); empty = this server")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -138,17 +144,29 @@ func run(cfg config, log *slog.Logger) error {
 
 	// Each tool gets its own mux on its own subdomain (#5, ADR 0003).
 	tools := hostroute.New(cfg.tool, cfg.domain)
-	tools.Handle("fitness", toolMux(us, fitnessweb.Dist, log, func(mux *http.ServeMux) {
+	mounted := func() []string { return tools.Names() }
+	tools.Handle("fitness", toolMux(us, mounted, fitnessweb.Dist, log, func(mux *http.ServeMux) {
 		fitness.Register(mux, store, log)
 	}))
-	tools.Handle("games", toolMux(us, gamesweb.Dist, log, func(mux *http.ServeMux) {
+	tools.Handle("games", toolMux(us, mounted, gamesweb.Dist, log, func(mux *http.ServeMux) {
 		games.Register(mux, gameServers, docker, deployer, log)
 	}))
-	tools.Handle("discord", toolMux(us, discordweb.Dist, log, func(mux *http.ServeMux) {
+	tools.Handle("discord", toolMux(us, mounted, discordweb.Dist, log, func(mux *http.ServeMux) {
 		discord.Register(mux, discordStore, bot, log)
 	}))
+	// The chat (#74) is optional: no Ollama, no chat, and every other
+	// tool hides its shortcut (GET /api/tools).
+	if ollama := os.Getenv("OLLAMA_URL"); ollama != "" {
+		model := chat.NewOllama(ollama, envOr("OLLAMA_MODEL", chat.DefaultModel))
+		toolsURL := cmp.Or(cfg.toolsURL, localURL(cfg.addr))
+		c := chat.New(model, chat.NewInternal(toolsURL), log)
+		tools.Handle("chat", toolMux(us, mounted, chatweb.Dist, log, func(mux *http.ServeMux) {
+			chat.Register(mux, c, us, log)
+		}))
+		log.Info("chat on", "ollama", ollama, "model", model.Name())
+	}
 	// The tools home page (#46): shortcuts only, no API of its own.
-	tools.Handle("tools", toolMux(us, toolsweb.Dist, log, func(*http.ServeMux) {}))
+	tools.Handle("tools", toolMux(us, mounted, toolsweb.Dist, log, func(*http.ServeMux) {}))
 	if cfg.tool != "" && !slices.Contains(tools.Names(), cfg.tool) {
 		return fmt.Errorf("-tool %q: no such tool (have %v)", cfg.tool, tools.Names())
 	}
@@ -229,9 +247,14 @@ func localURL(addr string) string {
 // the same picker, ADR 0007), the tool's own API via register, and its UI
 // when built in (-tags webembed; dist is nil otherwise). Unknown API paths
 // stay a JSON 404 instead of falling through to index.html.
-func toolMux(us *users.Store, dist fs.FS, log *slog.Logger, register func(*http.ServeMux)) *http.ServeMux {
+func toolMux(us *users.Store, mounted func() []string, dist fs.FS, log *slog.Logger, register func(*http.ServeMux)) *http.ServeMux {
 	mux := http.NewServeMux()
 	users.Register(mux, us, log)
+	// Which tools this server runs, so shortcuts to optional ones (the
+	// chat) only show when they're there.
+	mux.HandleFunc("GET /api/tools", func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteJSON(w, http.StatusOK, mounted())
+	})
 	register(mux)
 	if dist != nil {
 		mux.HandleFunc("GET /api/", func(w http.ResponseWriter, r *http.Request) {

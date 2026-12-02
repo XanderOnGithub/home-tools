@@ -8,7 +8,8 @@
 <script lang="ts">
   import { placeUnder } from '../menu'
   import { ToolMascot } from '../tool-mascot'
-  import { HOME, TOOLS, toolUrl, type Tool } from '../tools'
+  import { availableTools } from '../available-tools'
+  import { HOME, toolUrl, type Tool } from '../tools'
 
   let { tool }: { tool: Tool } = $props()
 
@@ -39,7 +40,7 @@
   onbeforetoggle={(e) => (open = placeUnder(e, trigger, menu, 'start'))}
 >
   <p class="menu-label">Tools</p>
-  {#each TOOLS as t (t.id)}
+  {#each availableTools() as t (t.id)}
     <a class="menu-item" href={href(t)} aria-current={t.id === tool.id ? 'page' : undefined}>
       <span class="mascot"><ToolMascot tool={t} /></span>
       {t.name}

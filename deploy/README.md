@@ -133,6 +133,21 @@ Settings. Settings (mods on, world, world modifiers) change the Valheim
 app in ZimaOS and need the ZimaOS sign-in (`ZIMAOS_USERNAME`); saving
 them restarts the server, after asking, and keeps a copy to undo.
 
+## Chat (optional)
+Once:
+1. ZimaOS App Store → "Ollama (Nvidia GPU)". In its settings set
+   `OLLAMA_KEEP_ALIVE=2m` (frees the GPU for Jellyfin two minutes after the
+   last message), `OLLAMA_CONTEXT_LENGTH=6144`, `OLLAMA_KV_CACHE_TYPE=q8_0`,
+   `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_MAX_LOADED_MODELS=1`.
+2. Pull the model once: `docker exec -it <ollama container> ollama pull
+   qwen3:4b-instruct-2507-q4_K_M` (about 2.5 GB). Check it runs on the GPU
+   with `ollama ps` (100% GPU).
+3. Home Tools app → settings: `OLLAMA_URL` = `http://<server LAN IP>:11434`
+   (and `OLLAMA_MODEL` to try another model). Save; the app restarts.
+4. UniFi: DNS record `chat.<domain>` → the server's LAN IP.
+5. Open `https://chat.<domain>`. If the model isn't reachable, the page
+   says why. Without `OLLAMA_URL` the Chat shortcut is hidden everywhere.
+
 ## Discord bot
 Once:
 1. <https://discord.com/developers/applications> → New Application (the
