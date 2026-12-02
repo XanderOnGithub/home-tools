@@ -148,6 +148,10 @@ Drop pictures into `data/games/art/` (create it; no restart needed):
 
 `.webp`, `.jpg`, `.jpeg` or `.png`. Servers without one show a drawn
 scene. Official game art is for your own server; it's not in the repo.
+Games also have `<game>-banner.*` (the catalog's 3:2 picture) and
+`<game>-app.*` (the ZimaOS app icon, served at
+`/api/games/<game>/art/app` and used when `DOMAIN` is set). Every slot
+with its size: `deploy/game-art.md`.
 
 ## Docker access
 - The server talks to Docker only through the socket proxy

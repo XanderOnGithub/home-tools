@@ -38,6 +38,10 @@ type Deployer struct {
 	// IP), shown with each managed server's port. "" = not shown.
 	Address string
 	TZ      string // passed to new servers so their logs use local time
+	// PublicURL is the games tool as browsers reach it
+	// ("https://games.<DOMAIN>"), for the owner's ZimaOS app icons; "" =
+	// the repo's icons.
+	PublicURL string
 
 	store  *Store
 	docker *Docker
@@ -244,13 +248,25 @@ func (d *Deployer) compose(info GameInfo, srv Server, v Values, b Build) ([]byte
 			"category":    "Games",
 			"author":      "Home Tools",
 			"developer":   "Home Tools",
-			"icon":        "https://raw.githubusercontent.com/XanderOnGithub/home-tools/main/deploy/icons/zimaos-" + string(srv.Game) + ".png",
+			"icon":        d.appIcon(srv.Game),
 			"port_map":    "",
 			"index":       "/",
 			"scheme":      "http",
 		},
 	}
 	return json.MarshalIndent(main, "", "  ")
+}
+
+// appIcon is the ZimaOS app's icon: the owner's art/<game>-app.* served
+// by the games tool when there is one and PublicURL says where that is
+// (ZimaOS's dashboard loads it in the browser), else the repo's drawing.
+func (d *Deployer) appIcon(g Game) string {
+	if d.PublicURL != "" && d.store != nil {
+		if p, _ := d.store.GameArtPath(g, ArtApp); p != "" {
+			return d.PublicURL + "/api/games/" + string(g) + "/art/app"
+		}
+	}
+	return "https://raw.githubusercontent.com/XanderOnGithub/home-tools/main/deploy/icons/zimaos-" + string(g) + ".png"
 }
 
 // prepareFolders creates b's volume folders owned by b.Owner, for images

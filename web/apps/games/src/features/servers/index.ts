@@ -40,6 +40,9 @@ export type ArtKind = 'cover' | 'icon'
 
 export type Action = 'start' | 'stop' | 'restart'
 
+/** A game's own picture (data/games/art/<game>[-icon|-app].*), served by the API (#73). */
+export const gameArtUrl = (game: Game, kind: 'cover' | 'banner' | 'icon' | 'app') => `/api/games/${game}/art/${kind}`
+
 export const GAMES: Record<Game, string> = {
   minecraft: 'Minecraft',
   valheim: 'Valheim',

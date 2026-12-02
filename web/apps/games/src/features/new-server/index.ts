@@ -4,6 +4,9 @@
 import { api } from '@home-tools/ui/api'
 import type { Game } from '@/features/servers'
 
+/** A game's own pictures; 'app' is the ZimaOS app icon. */
+export type GameArtKind = 'cover' | 'banner' | 'icon' | 'app'
+
 export type FieldKind = 'text' | 'number' | 'toggle' | 'select' | 'password'
 
 export type Option = { value: string; label: string; help?: string }
@@ -34,6 +37,8 @@ export type CatalogGame = {
   memory_mb: number
   min_memory_mb: number
   fields: Field[]
+  /** The game's own pictures in data/games/art (#73). */
+  art?: GameArtKind[]
 }
 
 export type Catalog = {

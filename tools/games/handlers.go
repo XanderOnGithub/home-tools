@@ -80,6 +80,7 @@ func register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer
 	mux.HandleFunc("GET /api/servers/{id}/logs", h.getLogs)
 	mux.HandleFunc("GET /api/servers/{id}/heads/{name}", h.getHead)
 	mux.HandleFunc("GET /api/servers/{id}/art/{kind}", h.getArt)
+	mux.HandleFunc("GET /api/games/{game}/art/{kind}", h.getGameArt)
 	// Minecraft over RCON (console.go); more specific than {action} above.
 	mux.HandleFunc("POST /api/servers/{id}/console", h.postConsole)
 	mux.HandleFunc("GET /api/servers/{id}/whitelist", h.getWhitelist)
@@ -427,13 +428,29 @@ func (h *handlers) getArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path, mime := h.store.ArtPath(srv, kind)
+	h.serveArt(w, r, path, mime, string(kind)+" for "+srv.ID)
+}
+
+// getGameArt serves a game's own picture: the catalog's cover and icon,
+// and the ZimaOS app icon (#73).
+func (h *handlers) getGameArt(w http.ResponseWriter, r *http.Request) {
+	game, kind := Game(r.PathValue("game")), ArtKind(r.PathValue("kind"))
+	if !slices.Contains(AllGames, game) || !slices.Contains(gameArtKinds, kind) {
+		httpx.WriteError(w, http.StatusNotFound, "no such picture")
+		return
+	}
+	path, mime := h.store.GameArtPath(game, kind)
+	h.serveArt(w, r, path, mime, string(kind)+" for "+string(game))
+}
+
+func (h *handlers) serveArt(w http.ResponseWriter, r *http.Request, path, mime, what string) {
 	if path == "" {
-		httpx.WriteError(w, http.StatusNotFound, "no "+string(kind)+" for "+srv.ID)
+		httpx.WriteError(w, http.StatusNotFound, "no "+what)
 		return
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		httpx.WriteError(w, http.StatusNotFound, "no "+string(kind)+" for "+srv.ID)
+		httpx.WriteError(w, http.StatusNotFound, "no "+what)
 		return
 	}
 	defer f.Close()

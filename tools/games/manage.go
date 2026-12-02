@@ -19,7 +19,8 @@ import (
 // catalogGame is one game in the wizard's catalog, with its settings.
 type catalogGame struct {
 	GameInfo
-	Fields []Field `json:"fields"`
+	Fields []Field   `json:"fields"`
+	Art    []ArtKind `json:"art,omitempty"` // the game's own pictures (#73)
 }
 
 type catalog struct {
@@ -37,7 +38,7 @@ func (h *handlers) getCatalog(w http.ResponseWriter, r *http.Request) {
 		c.Storage = h.deploy.storage
 	}
 	for _, a := range adapters {
-		c.Games = append(c.Games, catalogGame{GameInfo: a.Info(), Fields: allFields(a)})
+		c.Games = append(c.Games, catalogGame{GameInfo: a.Info(), Fields: allFields(a), Art: h.store.gameArtOf(a.Info().ID)})
 	}
 	httpx.WriteJSON(w, http.StatusOK, c)
 }

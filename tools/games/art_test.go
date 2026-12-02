@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -90,5 +91,40 @@ func TestArt(t *testing.T) {
 		if !slices.Equal(v.Art, want[v.ID]) {
 			t.Errorf("%s art = %v, want %v", v.ID, v.Art, want[v.ID])
 		}
+	}
+}
+
+func TestGameArtAndAppIcon(t *testing.T) {
+	dir := t.TempDir()
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := filepath.Join(dir, "art")
+	os.MkdirAll(art, 0o755)
+	os.WriteFile(filepath.Join(art, "terraria.png"), []byte("c"), 0o644)
+	os.WriteFile(filepath.Join(art, "terraria-app.png"), []byte("a"), 0o644)
+	os.WriteFile(filepath.Join(art, "summer.png"), []byte("s"), 0o644) // a server's, not a game's
+
+	if got := store.gameArtOf(GameTerraria); !slices.Equal(got, []ArtKind{ArtCover, ArtApp}) {
+		t.Errorf("terraria art = %v", got)
+	}
+	if got := store.gameArtOf(GameMinecraft); got != nil {
+		t.Errorf("minecraft art = %v", got)
+	}
+	if p, _ := store.ArtPath(Server{ID: "dig", Game: GameTerraria}, ArtApp); p == "" {
+		t.Error("app art not found through a server")
+	}
+
+	d := &Deployer{store: store}
+	if got := d.appIcon(GameTerraria); !strings.Contains(got, "githubusercontent") {
+		t.Errorf("no PublicURL: icon = %q", got)
+	}
+	d.PublicURL = "https://games.example.com"
+	if got := d.appIcon(GameTerraria); got != "https://games.example.com/api/games/terraria/art/app" {
+		t.Errorf("own icon = %q", got)
+	}
+	if got := d.appIcon(GameZomboid); !strings.Contains(got, "zimaos-zomboid.png") {
+		t.Errorf("no file: icon = %q", got)
 	}
 }

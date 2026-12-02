@@ -122,6 +122,9 @@ func run(cfg config, log *slog.Logger) error {
 	deployer := games.NewDeployer(zima, envOr("GAMES_STORAGE", "/DATA/AppData"), games.NewAudit(filepath.Join(cfg.dataDir, "games"), log))
 	deployer.Address = os.Getenv("GAMES_ADDRESS")
 	deployer.TZ = os.Getenv("TZ")
+	if cfg.domain != "" {
+		deployer.PublicURL = "https://games." + cfg.domain
+	}
 	discordStore, err := discord.Open(filepath.Join(cfg.dataDir, "discord"))
 	if err != nil {
 		return fmt.Errorf("open discord store: %w", err)
