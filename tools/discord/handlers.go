@@ -92,6 +92,7 @@ func (h *handlers) putConfig(w http.ResponseWriter, r *http.Request) {
 type botView struct {
 	BotView
 	Requests     []AccessRequest   `json:"requests"`
+	Usage        []CommandUse      `json:"usage"`               // who ran which command, newest first
 	NextPoll     *time.Time        `json:"next_poll,omitempty"` // nil: the poll is off
 	PollAsked    map[string]string `json:"poll_asked"`          // this round: question key → date asked
 	Status       string            `json:"status,omitempty"`    // the bot's custom status right now
@@ -107,7 +108,10 @@ type serverOption struct {
 }
 
 func (h *handlers) getBot(w http.ResponseWriter, r *http.Request) {
-	v := botView{BotView: h.bot.View(), Requests: h.store.Requests(), Servers: []serverOption{}}
+	v := botView{BotView: h.bot.View(), Requests: h.store.Requests(), Usage: h.store.Usage(), Servers: []serverOption{}}
+	if v.Usage == nil {
+		v.Usage = []CommandUse{}
+	}
 	v.Status = h.bot.Status()
 	if v.PollAsked, _ = h.store.AskedPolls(); v.PollAsked == nil {
 		v.PollAsked = map[string]string{}

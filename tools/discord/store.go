@@ -27,6 +27,17 @@ type AccessRequest struct {
 	At      time.Time `json:"at"`
 }
 
+// CommandUse is one slash command someone ran, for "who has used the
+// bot" (the chat and the bot page). Only what was asked, never replies.
+type CommandUse struct {
+	At      time.Time `json:"at"`
+	UserID  string    `json:"user_id"`
+	Name    string    `json:"name"`    // their display name then
+	Command string    `json:"command"` // "/whitelist add server:Survival player:Steve"
+}
+
+const maxUsage = 50 // newest kept; a household's week or so
+
 // state is what the bot writes for itself (state.json), never edited by
 // people: which message is which status board, and who asked for access.
 type state struct {
@@ -34,7 +45,8 @@ type state struct {
 	// message the bot edits, so a restart of Home Tools keeps editing the
 	// same message instead of posting a new one.
 	StatusMessages map[string]string `json:"status_messages"`
-	Requests       []AccessRequest   `json:"requests"` // newest first, ≤ maxRequests
+	Requests       []AccessRequest   `json:"requests"`        // newest first, ≤ maxRequests
+	Usage          []CommandUse      `json:"usage,omitempty"` // newest first, ≤ maxUsage
 	// LastPoll is the date (YYYY-MM-DD) of the last poll posted, so a
 	// restart never posts the same day's poll twice.
 	LastPoll string `json:"last_poll,omitempty"`
@@ -242,6 +254,24 @@ func (s *Store) Requests() []AccessRequest {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return append([]AccessRequest{}, s.st.Requests...)
+}
+
+// AddUse records a command someone ran, keeping the newest maxUsage.
+func (s *Store) AddUse(u CommandUse) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	usage := slices.Insert(slices.Clone(s.st.Usage), 0, u)
+	if len(usage) > maxUsage {
+		usage = usage[:maxUsage]
+	}
+	return s.writeState(func(st *state) { st.Usage = usage })
+}
+
+// Usage returns the recorded commands, newest first.
+func (s *Store) Usage() []CommandUse {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]CommandUse{}, s.st.Usage...)
 }
 
 // DismissRequest removes userID's request, if any.

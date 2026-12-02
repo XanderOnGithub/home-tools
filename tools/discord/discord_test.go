@@ -510,4 +510,8 @@ func TestStartStop(t *testing.T) {
 	if got := strings.Join(g.restarts, ","); got != "stop valheim,start valheim" {
 		t.Errorf("calls = %s", got)
 	}
+	// Every command is on record, newest first, verified or not.
+	if u := b.store.Usage(); len(u) != 4 || u[0].Command != "/start server:valheim" || u[3].UserID != bob {
+		t.Errorf("usage = %+v", u)
+	}
 }

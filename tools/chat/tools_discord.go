@@ -19,7 +19,12 @@ type botView struct {
 	User      string `json:"user"`
 	Status    string `json:"status"`
 	NextPoll  string `json:"next_poll"`
-	Requests  []struct {
+	Usage     []struct {
+		At      time.Time `json:"at"`
+		Name    string    `json:"name"`
+		Command string    `json:"command"`
+	} `json:"usage"`
+	Requests []struct {
 		UserID  string    `json:"user_id"`
 		Name    string    `json:"name"`
 		Command string    `json:"command"`
@@ -47,7 +52,7 @@ func bot(ctx context.Context, env Env) (botView, error) {
 func discordBotTool() Tool {
 	return Tool{
 		Name:        "discord_bot",
-		Description: "Show the Discord bot: online or not, today's name, status, channels, features on or off, verified people, and who asked it for access.",
+		Description: "Show the Discord bot: online or not, today's name, status, channels, features on or off, verified people, who asked it for access, and who used which command lately.",
 		Params:      schema(map[string]any{}),
 		Label:       "Checking the Discord bot",
 		Read: func(ctx context.Context, env Env, args json.RawMessage) (string, error) {
@@ -107,6 +112,15 @@ func discordBotTool() Tool {
 			}
 			if asks.Len() > 0 {
 				b.WriteString(untrusted("people who asked the bot for access", asks.String()))
+			}
+			var used strings.Builder
+			for _, u := range v.Usage[:min(len(v.Usage), 15)] {
+				fmt.Fprintf(&used, "%s: %s ran %s\n", u.At.In(env.Now.Location()).Format("Mon Jan 2 15:04"), u.Name, u.Command)
+			}
+			if used.Len() == 0 {
+				b.WriteString("Nobody has used a command since this was recorded.\n")
+			} else {
+				b.WriteString(untrusted("commands people ran, newest first", used.String()))
 			}
 			return b.String(), nil
 		},

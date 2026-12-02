@@ -10,6 +10,7 @@ to the bot.
 - `/start`, `/stop`, `/restart <server>`: verified people only; one at a time per server
   (games answers 409), and not again within 2 minutes (`restartCooldown`).
 - `/whitelist add|remove|list <server> [player]`: verified people only.
+- Every command run is recorded (`usage` in `state.json`: who, when, command + server/player; newest 50), for the chat's "who used the bot".
   Minecraft names over RCON; Valheim SteamID64s (or a
   `steamcommunity.com/profiles/…` link) on its permitted list, applied at
   the next restart (the reply says so).

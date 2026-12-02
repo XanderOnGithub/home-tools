@@ -99,6 +99,22 @@ type invocation struct {
 	userName string
 }
 
+// describe is the command as typed, for the usage record:
+// "/whitelist add server:Survival player:Steve". /sens and /blob keep
+// only their name: their options say nothing about who did what.
+func (in invocation) describe() string {
+	out := "/" + in.command
+	if in.sub != "" {
+		out += " " + in.sub
+	}
+	for _, k := range []string{"server", "player"} {
+		if v := in.str(k); v != "" {
+			out += " " + k + ":" + v
+		}
+	}
+	return out
+}
+
 func (in invocation) str(name string) string { s, _ := in.opts[name].(string); return s }
 
 func (in invocation) num(name string) float64 { f, _ := in.opts[name].(float64); return f }
@@ -129,6 +145,9 @@ type responder interface {
 
 // handle runs a command.
 func (b *Bot) handle(ctx context.Context, in invocation, r responder) error {
+	if err := b.store.AddUse(CommandUse{At: b.now(), UserID: in.userID, Name: in.userName, Command: in.describe()}); err != nil {
+		b.log.Warn("discord record use", "err", err) // never stops the command
+	}
 	switch in.command {
 	case "sens":
 		return r.send(b.sens(in))

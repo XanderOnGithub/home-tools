@@ -15,6 +15,10 @@ import (
 
 const logLines = 40 // log lines the model sees: errors are near the end
 
+// problem matches log lines worth a look: Minecraft's [WARN]/[ERROR],
+// Java's exceptions, Valheim/Unity's warnings and errors.
+var problem = regexp.MustCompile(`(?i)\b(warn(ing)?|error|severe|fatal|exception|failed|crash)`)
+
 func serverPath(s gameServer, rest string) string {
 	return "/api/servers/" + url.PathEscape(s.ID) + rest
 }
@@ -22,10 +26,10 @@ func serverPath(s gameServer, rest string) string {
 func gameServerInfoTool() Tool {
 	return Tool{
 		Name:        "game_server_info",
-		Description: "Details about one game server: players (whitelist, operators, admins, bans), recent log lines, who joined and left, past changes, Minecraft settings, or installed plugins and mods.",
+		Description: "Details about one game server: players (whitelist, operators, admins, bans), recent log lines, only warnings and errors from the log, who joined and left and who was on last, past changes, Minecraft settings, or installed plugins and mods.",
 		Params: schema(map[string]any{
 			"server": str("The server's name"),
-			"about":  enum("What to look at", "players", "logs", "activity", "history", "settings", "addons"),
+			"about":  enum("What to look at", "players", "logs", "warnings", "activity", "history", "settings", "addons"),
 		}, "server", "about"),
 		Label: "Looking at the server",
 		Read: func(ctx context.Context, env Env, args json.RawMessage) (string, error) {
@@ -40,24 +44,46 @@ func gameServerInfoTool() Tool {
 			switch a.About {
 			case "players":
 				return serverPeople(ctx, env, s)
-			case "logs":
+			case "logs", "warnings":
 				lines, err := env.API.Lines(ctx, "games", serverPath(s, "/logs"), 2*time.Second)
 				if err != nil {
 					return "", err
 				}
+				what := "log lines"
+				if a.About == "warnings" {
+					lines, what = slices.DeleteFunc(lines, func(l string) bool { return !problem.MatchString(l) }), "warnings and errors"
+				}
 				if len(lines) == 0 {
+					if a.About == "warnings" {
+						return "No warnings or errors in the last 200 lines of " + s.Name + "'s log.", nil
+					}
 					return s.Name + "'s log is empty.", nil
 				}
 				lines = lines[max(0, len(lines)-logLines):]
 				for i, l := range lines {
 					lines[i] = clip(l, 240)
 				}
-				return untrusted(fmt.Sprintf("last %d log lines of %s", len(lines), s.Name), strings.Join(lines, "\n")), nil
+				return untrusted(fmt.Sprintf("last %d %s of %s", len(lines), what, s.Name), strings.Join(lines, "\n")), nil
 			case "activity":
 				if len(s.Activity) == 0 {
-					return "No joins or leaves on " + s.Name + " since it started.", nil
+					return "No joins or leaves on " + s.Name + " since it last started (Home Tools only sees this run's log).", nil
 				}
 				var b strings.Builder
+				// Who was on last: each player's newest event.
+				seen := map[string]bool{}
+				var last []string
+				for _, e := range s.Activity {
+					if seen[e.Player] {
+						continue
+					}
+					seen[e.Player] = true
+					when := "online now"
+					if e.Kind == "leave" {
+						when = "left " + e.At.In(env.Now.Location()).Format("Mon 15:04")
+					}
+					last = append(last, e.Player+" ("+when+")")
+				}
+				b.WriteString("Last seen: " + strings.Join(last[:min(len(last), 8)], ", ") + "\n")
 				for _, e := range s.Activity[:min(len(s.Activity), 15)] {
 					verb := "joined"
 					if e.Kind == "leave" {
