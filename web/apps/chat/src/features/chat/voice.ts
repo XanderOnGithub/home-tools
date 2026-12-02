@@ -37,7 +37,7 @@ const SAYS: Record<string, string> = {
   q: 'u', w: 'u',
 }
 
-const BASE = 360 // the chat's voice: a little high, friendly
+const BASE = 430 // the chat's voice: high and friendly
 const SCALE = [0, 2, 4, 7, 9, 12] // pentatonic: any run of notes sounds sing-song
 
 /** One syllable for ch; spaces and punctuation are silent (the pause is the caller's). */
@@ -56,7 +56,7 @@ export function blip(ch: string): void {
   const len = 0.12 // longer than the gap between letters: they overlap, so it flows
   const out = ctx.createGain()
   out.gain.setValueAtTime(0.0001, t)
-  out.gain.exponentialRampToValueAtTime(0.16, t + 0.02) // soft start, no click
+  out.gain.exponentialRampToValueAtTime(0.08, t + 0.02) // soft start, no click
   out.gain.setTargetAtTime(0.0001, t + 0.05, 0.03) // and a soft tail
   out.connect(ctx.destination)
 
