@@ -22,7 +22,13 @@
   let { profile }: { profile: Profile } = $props()
 
   const chat = toolById('chat')!
-  const SUGGESTIONS = ["Who's on the game servers?", "What's my workout today?", 'Is the Discord bot online?', 'Restart the Minecraft server']
+  // Each with its tool tag, which also shows what tags are.
+  const SUGGESTIONS = [
+    { text: "Who's on the game servers?", tags: ['games'] },
+    { text: "What's my workout today?", tags: ['fitness'] },
+    { text: 'Who has used the bot lately?', tags: ['discord'] },
+    { text: 'Any warnings in the Minecraft log?', tags: ['games'] },
+  ]
 
   let messages = $state<Message[]>([])
   let busy = $state(false)
@@ -85,9 +91,9 @@
     step()
   }
 
-  async function send(text: string) {
+  async function send(text: string, tags: string[] = []) {
     if (voice) wakeVoice() // a key press or tap: sound is allowed now
-    messages.push({ role: 'user', content: text, actions: [] })
+    messages.push({ role: 'user', content: text, actions: [], tags })
     messages.push({ role: 'assistant', content: '', actions: [], streaming: true })
     const reply = messages[messages.length - 1]
     const history = messages.slice(0, -1)
@@ -96,12 +102,20 @@
     controller = new AbortController()
     follow(true)
     try {
-      await streamChat(profile.id, history, controller.signal, (e) => {
+      await streamChat(profile.id, history, tags, controller.signal, (e) => {
         const stick = nearBottom()
         if (e.type === 'token') {
           reply.content += e.text
           reply.status = undefined
-        } else if (e.type === 'tool') reply.status = e.label
+        } else if (e.type === 'tool') {
+          // What it said before looking something up ("Let me check…")
+          // is filler: the answer comes after.
+          reply.content = ''
+          if (reply.shown !== undefined) reply.shown = 0
+          reply.status = e.label
+          reply.statusArea = e.area
+          if (!reply.used?.includes(e.area)) reply.used = [...(reply.used ?? []), e.area]
+        }
         else if (e.type === 'action') reply.actions.push(e.action)
         else if (e.type === 'error') reply.error = e.message
         follow(stick)
@@ -156,10 +170,10 @@
     <section class="welcome" aria-labelledby="welcome-title">
       <span class="hero-mascot" data-accent={chat.color}><ToolMascot tool={chat} bob /></span>
       <h2 id="welcome-title">What can I help with, {profile.name}?</h2>
-      <p>Ask about your workouts, the game servers or the Discord bot. Anything that changes something waits for your OK.</p>
+      <p>Ask about your workouts, the game servers or the Discord bot. Type @ to point it at one tool. Anything that changes something waits for your OK.</p>
       <ul class="suggestions">
-        {#each SUGGESTIONS as s (s)}
-          <li><button type="button" class="btn btn-secondary" onclick={() => send(s)} disabled={busy}>{s}</button></li>
+        {#each SUGGESTIONS as s (s.text)}
+          <li><button type="button" class="btn btn-secondary" onclick={() => send(s.text, s.tags)} disabled={busy}>{s.text}</button></li>
         {/each}
       </ul>
     </section>

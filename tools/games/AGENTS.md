@@ -34,6 +34,7 @@ root `AGENTS.md` first; this file is what's specific to games.
 | `deploy.go` | `Deployer`: checks a request (fields, game rules, names, ports), writes the compose file (JSON = YAML), installs it, registers the server, waits until it runs and is ready; removing. |
 | `manage.go` | HTTP routes for the catalog, check, deploy jobs, discovery and removing. |
 | `audit.go` | `audit.jsonl`: one line per management action. |
+| `playtime.go` | Minecraft playtime over days from `logs/latest.log` + the rolled `*.log.gz` (#77). |
 | `heads.go` | Minecraft faces: Mojang profile → skin → 8×8 face + hat, cached. |
 | `rcon.go` | Minecraft RCON client (Source RCON protocol over TCP). |
 | `a2s.go` | Steam A2S query client (UDP), as Valheim answers it. |
@@ -198,6 +199,7 @@ with its size: `deploy/game-art.md`.
 | `GET /api/discovered` | ZimaOS apps running a known game image that Home Tools doesn't manage (`[]` without ZimaOS). Read-only. |
 | `DELETE /api/servers/{id}` | `{"confirm": "<exact name>", "delete_files": false}` → 204. Only servers with `managed`. |
 | `GET /api/servers/{id}/audit` | Its last 50 audit entries, newest first. |
+| `GET /api/servers/{id}/playtime?days=30` | Minecraft: who played in the last 1–90 days (total time, sessions, last seen, online now) + the latest joins and leaves, from its saved logs. |
 | `GET /api/servers/{id}/logs` | Server-Sent Events: the last 200 lines, then live. `data:` = one line; `event: end` = the container stopped; `event: failure` = a message. |
 
 ## For the Discord bot (#41, #42)

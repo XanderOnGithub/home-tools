@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -51,7 +52,8 @@ func (h *handlers) getStatus(w http.ResponseWriter, r *http.Request) {
 // chatRequest is one message with the conversation so far (the page keeps
 // it; nothing is stored here).
 type chatRequest struct {
-	User     string `json:"user"`
+	User     string   `json:"user"`
+	Tags     []string `json:"tags,omitempty"` // @games etc.: only those areas' tools
 	Messages []struct {
 		Role    string `json:"role"` // user or assistant
 		Content string `json:"content"`
@@ -75,6 +77,12 @@ func (h *handlers) postChat(w http.ResponseWriter, r *http.Request) {
 	if n == 0 || req.Messages[n-1].Role != "user" {
 		httpx.WriteError(w, http.StatusBadRequest, "the last message must be yours")
 		return
+	}
+	for _, t := range req.Tags {
+		if !slices.Contains(Areas, t) {
+			httpx.WriteError(w, http.StatusBadRequest, "unknown tag @"+t)
+			return
+		}
 	}
 	history := make([]Message, 0, maxHistory)
 	for _, m := range req.Messages[max(0, n-maxHistory):] {
@@ -101,7 +109,7 @@ func (h *handlers) postChat(w http.ResponseWriter, r *http.Request) {
 	// A slow first answer (the model loading onto the GPU) still ends.
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
-	if err := h.chat.Reply(ctx, u, history, send); err != nil {
+	if err := h.chat.Reply(ctx, u, history, req.Tags, send); err != nil {
 		if r.Context().Err() == nil {
 			h.log.Warn("chat reply", "err", err)
 			msg := err.Error()

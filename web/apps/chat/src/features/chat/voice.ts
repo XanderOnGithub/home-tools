@@ -1,5 +1,5 @@
 // The chat's babble voice (an option, off by default): every letter of a
-// reply is a tiny pitched blip, so the chat "talks" in a made-up,
+// reply is a short, soft vowel sound, so the chat "talks" in a made-up,
 // sing-song voice while its words type out. All synthesized here with
 // the Web Audio API: no recordings, nothing downloaded.
 
@@ -18,43 +18,82 @@ export function wakeVoice(): void {
   }
 }
 
-// A rough mouth shape per vowel (its first formant, Hz): the filter makes
-// "a" sound open and "i" thin, which is most of what makes it sound like
-// talking rather than beeping.
-const VOWELS: Record<string, number> = { a: 900, e: 600, i: 350, o: 550, u: 400, y: 380 }
+// Each letter is "said" as a vowel: its own vowel, or the one in its
+// name (b = "bee", k = "kay", q = "cue"), so a reply sounds like soft
+// vowely mumbling rather than clicks. Two formants per vowel (Hz) shape
+// a mouth: "a" open, "i" thin, "o" and "u" round.
+const FORMANTS: Record<string, [number, number]> = {
+  a: [800, 1200],
+  e: [450, 1900],
+  i: [320, 2300],
+  o: [480, 850],
+  u: [340, 750],
+}
+const SAYS: Record<string, string> = {
+  a: 'a', e: 'e', i: 'i', o: 'o', u: 'u', y: 'i',
+  b: 'e', c: 'e', d: 'e', g: 'e', p: 'e', t: 'e', v: 'e', z: 'e',
+  f: 'e', l: 'e', m: 'e', n: 'e', s: 'e', x: 'e',
+  h: 'a', j: 'a', k: 'a', r: 'a',
+  q: 'u', w: 'u',
+}
 
-const BASE = 320 // the chat's voice: a little high, friendly
+const BASE = 360 // the chat's voice: a little high, friendly
+const SCALE = [0, 2, 4, 7, 9, 12] // pentatonic: any run of notes sounds sing-song
 
-/** One blip for ch; spaces and punctuation are silent (the pause is the caller's). */
+/** One syllable for ch; spaces and punctuation are silent (the pause is the caller's). */
 export function blip(ch: string): void {
   if (!ctx || ctx.state !== 'running') return
   const c = ch.toLowerCase()
   if (!/[a-z0-9]/.test(c)) return
   const code = c.charCodeAt(0)
-  // Each letter its own note in a pentatonic-ish range, plus a little wobble.
-  const steps = [0, 2, 4, 7, 9, 12]
-  const freq = BASE * 2 ** ((steps[code % steps.length] + (Math.random() - 0.5)) / 12)
-  const formant = VOWELS[c] ?? 1200 + (code % 5) * 150
+  const vowel = SAYS[c] ?? 'a'
+  const [f1, f2] = FORMANTS[vowel]
+  // A note per letter, a little random so words don't repeat exactly.
+  const step = SCALE[code % SCALE.length] + (Math.random() - 0.5) * 1.5
+  const freq = BASE * 2 ** (step / 12)
 
   const t = ctx.currentTime
-  const osc = ctx.createOscillator()
-  osc.type = 'square'
-  osc.frequency.setValueAtTime(freq * 1.06, t)
-  osc.frequency.exponentialRampToValueAtTime(freq * 0.94, t + 0.07) // a slight droop, like a syllable
+  const len = 0.12 // longer than the gap between letters: they overlap, so it flows
+  const out = ctx.createGain()
+  out.gain.setValueAtTime(0.0001, t)
+  out.gain.exponentialRampToValueAtTime(0.16, t + 0.02) // soft start, no click
+  out.gain.setTargetAtTime(0.0001, t + 0.05, 0.03) // and a soft tail
+  out.connect(ctx.destination)
 
-  const filter = ctx.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.value = formant
-  filter.Q.value = 2.5
+  // The voice: a triangle (warm, a few overtones for the formants to
+  // shape) with a sine an octave down for body. Each syllable bloops up
+  // into its note and sags a touch at the end, which is the "bubbly" part.
+  const voices: OscillatorNode[] = []
+  for (const [type, mult, level] of [['triangle', 1, 0.9], ['sine', 0.5, 0.5]] as const) {
+    const osc = ctx.createOscillator()
+    osc.type = type
+    const f = freq * mult
+    osc.frequency.setValueAtTime(f * 0.82, t)
+    osc.frequency.exponentialRampToValueAtTime(f * 1.04, t + 0.035)
+    osc.frequency.exponentialRampToValueAtTime(f * 0.97, t + len)
+    const g = ctx.createGain()
+    g.gain.value = level
+    osc.connect(g)
+    voices.push(osc)
 
-  const gain = ctx.createGain()
-  gain.gain.setValueAtTime(0.0001, t)
-  gain.gain.exponentialRampToValueAtTime(0.18, t + 0.008)
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.075)
-
-  osc.connect(filter).connect(gain).connect(ctx.destination)
-  osc.start(t)
-  osc.stop(t + 0.09)
+    // Two gentle formant peaks over a quieter dry signal.
+    for (const [freqHz, q, amount] of [[f1, 4, 1], [f2, 6, 0.5]] as const) {
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.frequency.value = freqHz
+      bp.Q.value = q
+      const bg = ctx.createGain()
+      bg.gain.value = amount * 1.6
+      g.connect(bp).connect(bg).connect(out)
+    }
+    const dry = ctx.createGain()
+    dry.gain.value = 0.35
+    g.connect(dry).connect(out)
+  }
+  for (const osc of voices) {
+    osc.start(t)
+    osc.stop(t + len + 0.1)
+  }
 }
 
 const KEY = 'chat-voice'

@@ -9,6 +9,7 @@ export type Action = {
   details: { label: string; value: string }[]
   warning?: string
   verb: string // the button while it runs: "Restarting"
+  area: string // whose tool: games, discord, fitness
   state: ActionState
   result?: string
   expires: string
@@ -20,6 +21,9 @@ export type ChatMessage = {
   content: string
   actions: Action[]
   status?: string // assistant, while answering: "Checking the game servers"
+  statusArea?: string // whose tool that is
+  tags?: string[] // user: the @tools it was for
+  used?: string[] // assistant: whose tools it used (each once)
   error?: string
   streaming?: boolean
   shown?: number // with the voice on: how much has been "said" so far

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,14 +27,18 @@ func serverPath(s gameServer, rest string) string {
 func gameServerInfoTool() Tool {
 	return Tool{
 		Name:        "game_server_info",
-		Description: "Details about one game server: players (whitelist, operators, admins, bans), recent log lines, only warnings and errors from the log, who joined and left and who was on last, past changes, Minecraft settings, or installed plugins and mods.",
+		Description: "Details about one game server. about: players = whitelist, operators, admins, bans; logs = recent log lines; warnings = only warnings and errors; activity = who played, who was on last, who played most and for how long, joins and leaves; history = changes made through Home Tools; settings = Minecraft settings; addons = plugins and mods.",
 		Params: schema(map[string]any{
-			"server": str("The server's name"),
+			"server": str("The server's name, or its game (\"minecraft\") if there's one of that game"),
 			"about":  enum("What to look at", "players", "logs", "warnings", "activity", "history", "settings", "addons"),
+			"days":   num("For activity: how many days back (1 to 90, default 30)"),
 		}, "server", "about"),
 		Label: "Looking at the server",
 		Read: func(ctx context.Context, env Env, args json.RawMessage) (string, error) {
-			var a struct{ Server, About string }
+			var a struct {
+				Server, About string
+				Days          float64
+			}
 			if err := decode(args, &a); err != nil {
 				return "", err
 			}
@@ -65,6 +70,11 @@ func gameServerInfoTool() Tool {
 				}
 				return untrusted(fmt.Sprintf("last %d %s of %s", len(lines), what, s.Name), strings.Join(lines, "\n")), nil
 			case "activity":
+				if s.Game == "minecraft" {
+					if text, ok := playtime(ctx, env, s, a.Days); ok {
+						return text, nil
+					}
+				}
 				if len(s.Activity) == 0 {
 					return "No joins or leaves on " + s.Name + " since it last started (Home Tools only sees this run's log).", nil
 				}
@@ -563,4 +573,104 @@ func valheimListTool() Tool {
 			}, nil
 		},
 	}
+}
+
+// playtime answers "activity" for a Minecraft server from its saved logs
+// (weeks of them). ok is false when the games tool can't read them (the
+// server's folder isn't mounted): the caller falls back to this run's
+// joins and leaves.
+func playtime(ctx context.Context, env Env, s gameServer, days float64) (string, bool) {
+	d := 30
+	if days >= 1 {
+		d = min(90, int(days+0.5))
+	}
+	var p struct {
+		From    time.Time `json:"from"`
+		Players []struct {
+			Name     string    `json:"name"`
+			Seconds  int64     `json:"seconds"`
+			Sessions int       `json:"sessions"`
+			LastSeen time.Time `json:"last_seen"`
+			Online   bool      `json:"online"`
+		} `json:"players"`
+		Events []struct {
+			At     time.Time `json:"at"`
+			Player string    `json:"player"`
+			Kind   string    `json:"kind"`
+		} `json:"events"`
+	}
+	if err := env.API.Call(ctx, "games", http.MethodGet, serverPath(s, "/playtime?days="+strconv.Itoa(d)), nil, &p); err != nil {
+		return "", false
+	}
+	loc := env.Now.Location()
+	period := fmt.Sprintf("the last %d days", d)
+	if d == 1 {
+		period = "the last day"
+	}
+	if len(p.Players) == 0 {
+		if p.From.IsZero() {
+			return fmt.Sprintf("Nobody played on %s in %s (its saved logs have no joins).", s.Name, period), true
+		}
+		return fmt.Sprintf("Nobody played on %s in %s.", s.Name, period), true
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Who played in %s, most first:\n", period)
+	for i, pl := range p.Players {
+		if i == 10 {
+			fmt.Fprintf(&b, "...and %d more\n", len(p.Players)-10)
+			break
+		}
+		sessions := "1 time"
+		if pl.Sessions != 1 {
+			sessions = strconv.Itoa(pl.Sessions) + " times"
+		}
+		when := "last seen " + pl.LastSeen.In(loc).Format("Mon Jan 2 15:04")
+		if pl.Online {
+			when = "online now"
+		}
+		fmt.Fprintf(&b, "- %s: %s, on %s, %s\n", pl.Name, hours(pl.Seconds), sessions, when)
+	}
+	// The most recent one to leave (or still on) is who was on last.
+	last := p.Players[0]
+	for _, pl := range p.Players {
+		if pl.Online != last.Online {
+			if pl.Online {
+				last = pl
+			}
+			continue
+		}
+		if pl.LastSeen.After(last.LastSeen) {
+			last = pl
+		}
+	}
+	if last.Online {
+		fmt.Fprintf(&b, "On right now: %s\n", last.Name)
+	} else {
+		fmt.Fprintf(&b, "Last one on: %s, left %s\n", last.Name, last.LastSeen.In(loc).Format("Mon Jan 2 15:04"))
+	}
+	if len(p.Events) > 0 {
+		b.WriteString("Latest joins and leaves:\n")
+		for _, e := range p.Events[:min(len(p.Events), 8)] {
+			verb := "joined"
+			if e.Kind == "leave" {
+				verb = "left"
+			}
+			fmt.Fprintf(&b, "%s: %s %s\n", e.At.In(loc).Format("Mon Jan 2 15:04"), e.Player, verb)
+		}
+	}
+	return untrusted("playtime on "+s.Name+" from its saved logs", b.String()), true
+}
+
+// hours says a duration in seconds the way people do: "45 min", "3 h 20 min".
+func hours(sec int64) string {
+	m := sec / 60
+	switch {
+	case m < 1:
+		return "under a minute"
+	case m < 60:
+		return fmt.Sprintf("%d min", m)
+	case m%60 == 0:
+		return fmt.Sprintf("%d h", m/60)
+	}
+	return fmt.Sprintf("%d h %d min", m/60, m%60)
 }
