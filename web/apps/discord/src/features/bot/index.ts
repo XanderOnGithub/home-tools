@@ -6,7 +6,7 @@ import type { ProfileColor } from '@home-tools/ui/profiles/types'
 /** A game server's live status, kept in one Discord message. */
 export type StatusBoard = { server_id: string; channel_id: string }
 
-/** May restart servers and edit whitelists. name is just a label. */
+/** May start, stop and restart servers and edit whitelists. name is just a label. */
 export type VerifiedUser = { user_id: string; name: string }
 
 /** One poll: a question and its answers (Discord: 300 / 55 characters, 2–10 answers). */
@@ -61,7 +61,7 @@ export type Persona = { name: string; color: ProfileColor; date: string }
 export type Channel = { id: string; name: string; can_post: boolean }
 export type Guild = { id: string; name: string; channels: Channel[] }
 
-/** Someone unverified who tried /restart or /whitelist. */
+/** Someone unverified who tried a verified-only command. */
 export type AccessRequest = { user_id: string; name: string; command: string; at: string }
 
 export type GameServer = { id: string; name: string; game: string; whitelist: boolean }

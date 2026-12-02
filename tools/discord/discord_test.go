@@ -39,8 +39,11 @@ func (f *fakeGames) Servers(context.Context) ([]GameServer, error) {
 	return []GameServer{mc, vh, old}, nil
 }
 
-func (f *fakeGames) Restart(_ context.Context, id string) error {
+func (f *fakeGames) Power(_ context.Context, id, action string) error {
 	f.mu.Lock()
+	if action != "restart" {
+		id = action + " " + id
+	}
 	f.restarts = append(f.restarts, id)
 	fn := f.restartFn
 	f.mu.Unlock()
@@ -468,7 +471,7 @@ func TestGamesHTTP(t *testing.T) {
 		t.Errorf("Servers = %+v, %v", list, err)
 	}
 	var ge *GamesError
-	if err := g.Restart(ctx, "mc"); !errors.As(err, &ge) || ge.Status != 409 || ge.Message != "Minecraft is already restarting" {
+	if err := g.Power(ctx, "mc", "restart"); !errors.As(err, &ge) || ge.Status != 409 || ge.Message != "Minecraft is already restarting" {
 		t.Errorf("Restart = %v", err)
 	}
 	if res, err := g.EditWhitelist(ctx, "vh", "76561198000000001", true); err != nil || !res.RestartNeeded {
@@ -480,5 +483,35 @@ func TestGamesHTTP(t *testing.T) {
 	srv.Close()
 	if _, err := g.Servers(ctx); !errors.Is(err, errGamesDown) {
 		t.Errorf("down = %v", err)
+	}
+}
+
+func TestStartStop(t *testing.T) {
+	b, g := newTestBot(t)
+	now := time.Date(2026, 12, 2, 20, 0, 0, 0, time.UTC)
+	b.now = func() time.Time { return now }
+	do := func(cmd, user, server string) *fakeResponder {
+		return run(b, invocation{command: cmd, opts: map[string]any{"server": server}, userID: user, userName: "Someone"})
+	}
+	if r := do("stop", bob, "valheim"); !strings.Contains(r.last(), "Only verified") {
+		t.Errorf("unverified stop: %q", r.last())
+	}
+	if r := do("stop", alice, "valheim"); r.sent[0].private || !strings.Contains(r.last(), "✅ **Valheim** stopped") {
+		t.Errorf("stop: sent %+v, edited %+v", r.sent, r.edited)
+	}
+	// One cooldown for start, stop and restart.
+	if r := do("start", alice, "valheim"); !strings.Contains(r.last(), "moments ago") {
+		t.Errorf("start right after stop: %q", r.last())
+	}
+	now = now.Add(restartCooldown)
+	if r := do("start", alice, "valheim"); !strings.Contains(r.last(), "✅ **Valheim** started") {
+		t.Errorf("start: %q", r.last())
+	}
+	if got := strings.Join(g.restarts, ","); got != "stop valheim,start valheim" {
+		t.Errorf("calls = %s", got)
+	}
+	// Every command is on record, newest first, verified or not.
+	if u := b.store.Usage(); len(u) != 4 || u[0].Command != "/start server:valheim" || u[3].UserID != bob {
+		t.Errorf("usage = %+v", u)
 	}
 }

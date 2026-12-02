@@ -29,7 +29,13 @@ type gameServer struct {
 		Names  []string `json:"names"`
 	} `json:"players"`
 	Whitelist bool   `json:"whitelist"`
+	Console   bool   `json:"console"` // Minecraft with RCON: player and world changes work
 	Busy      string `json:"busy"`
+	Activity  []struct {
+		At     time.Time `json:"at"`
+		Player string    `json:"player"`
+		Kind   string    `json:"kind"`
+	} `json:"activity"`
 }
 
 func (s gameServer) running() bool { return s.State != nil && s.State.Running }
@@ -130,21 +136,28 @@ func gameServersTool() Tool {
 func manageGameServerTool() Tool {
 	return Tool{
 		Name:        "manage_game_server",
-		Description: "Start, stop or restart a game server. The person confirms before it happens.",
+		Description: "Start, stop, restart or rename a game server. The person confirms before it happens.",
 		Params: schema(map[string]any{
-			"server": str("The server's name"),
-			"action": enum("What to do", "start", "stop", "restart"),
+			"server":   str("The server's name"),
+			"action":   enum("What to do", "start", "stop", "restart", "rename"),
+			"new_name": str("Only for rename: the new name"),
 		}, "server", "action"),
 		Label: "Getting that ready",
 		Plan: func(ctx context.Context, env Env, args json.RawMessage) (*Action, error) {
-			var a struct{ Server, Action string }
+			var a struct {
+				Server, Action string
+				NewName        string `json:"new_name"`
+			}
 			if err := decode(args, &a); err != nil {
 				return nil, err
+			}
+			if a.Action == "rename" {
+				return renameServer(ctx, env, a.Server, a.NewName)
 			}
 			verbs := map[string][2]string{"start": {"Start", "Starting"}, "stop": {"Stop", "Stopping"}, "restart": {"Restart", "Restarting"}}
 			verb, ok := verbs[a.Action]
 			if !ok {
-				return nil, fmt.Errorf("action must be start, stop or restart")
+				return nil, fmt.Errorf("action must be start, stop, restart or rename")
 			}
 			s, err := findServer(ctx, env, a.Server)
 			if err != nil {
@@ -183,65 +196,6 @@ func manageGameServerTool() Tool {
 
 // mcName is Minecraft's username rule (the games API checks it too).
 var mcName = regexp.MustCompile(`^[A-Za-z0-9_]{3,16}$`)
-
-func minecraftWhitelistTool() Tool {
-	return Tool{
-		Name:        "minecraft_whitelist",
-		Description: "Add a player to a Minecraft server's whitelist or remove them. The person confirms first.",
-		Params: schema(map[string]any{
-			"server": str("The server's name"),
-			"player": str("Minecraft username"),
-			"action": enum("Add or remove", "add", "remove"),
-		}, "server", "player", "action"),
-		Label: "Getting that ready",
-		Plan: func(ctx context.Context, env Env, args json.RawMessage) (*Action, error) {
-			var a struct{ Server, Player, Action string }
-			if err := decode(args, &a); err != nil {
-				return nil, err
-			}
-			if a.Action != "add" && a.Action != "remove" {
-				return nil, fmt.Errorf("action must be add or remove")
-			}
-			if !mcName.MatchString(a.Player) {
-				return nil, fmt.Errorf("%q isn't a Minecraft username (3–16 letters, digits or _)", a.Player)
-			}
-			s, err := findServer(ctx, env, a.Server)
-			if err != nil {
-				return nil, err
-			}
-			if !s.Whitelist {
-				return nil, fmt.Errorf("%s's whitelist can't be changed from Home Tools", s.Name)
-			}
-			title, method := "Add "+a.Player+" to the whitelist", http.MethodPut
-			if a.Action == "remove" {
-				title, method = "Remove "+a.Player+" from the whitelist", http.MethodDelete
-			}
-			id, player := s.ID, a.Player
-			return &Action{
-				Title:   title,
-				Verb:    "Saving",
-				Details: []Detail{{"Server", s.Name}, {"Player", player}},
-				Run: func(ctx context.Context) (string, error) {
-					var out struct {
-						RestartNeeded bool `json:"restart_needed"`
-					}
-					path := "/api/servers/" + url.PathEscape(id) + "/whitelist/" + url.PathEscape(player)
-					if err := env.API.Call(ctx, "games", method, path, nil, &out); err != nil {
-						return "", err
-					}
-					msg := "Done: " + player + " is on the whitelist."
-					if method == http.MethodDelete {
-						msg = "Done: " + player + " is off the whitelist."
-					}
-					if out.RestartNeeded {
-						msg += " It applies after the next restart."
-					}
-					return msg, nil
-				},
-			}, nil
-		},
-	}
-}
 
 // since is a rough duration for people: "3 hours", "12 minutes".
 func since(t, now time.Time) string {

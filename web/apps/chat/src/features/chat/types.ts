@@ -22,4 +22,5 @@ export type ChatMessage = {
   status?: string // assistant, while answering: "Checking the game servers"
   error?: string
   streaming?: boolean
+  shown?: number // with the voice on: how much has been "said" so far
 }

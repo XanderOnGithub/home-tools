@@ -17,6 +17,7 @@
   import { Composer } from '../composer'
   import { streamChat } from '../stream'
   import type { Action, ChatMessage as Message } from '../types'
+  import { blip, saveVoice, voiceSaved, wakeVoice } from '../voice'
 
   let { profile }: { profile: Profile } = $props()
 
@@ -27,6 +28,9 @@
   let busy = $state(false)
   let controller: AbortController | null = null
   let input = $state<HTMLTextAreaElement>()
+  let voice = $state(voiceSaved())
+  let talk = 0 // bumps to silence whatever is being said
+
   let status = $state<{ model: string; ready: boolean; error?: string } | null>(null)
 
   api
@@ -43,11 +47,51 @@
     if (stick) scrollTo({ top: document.documentElement.scrollHeight })
   }
 
+  function toggleVoice() {
+    voice = !voice
+    saveVoice(voice)
+    if (voice) {
+      wakeVoice()
+      for (const ch of 'hi') blip(ch)
+    } else hush()
+  }
+
+  // Stop talking and show every word at once.
+  function hush() {
+    talk++
+    for (const m of messages) m.shown = undefined
+  }
+
+  // Say m letter by letter while its text streams in: one blip per
+  // letter, a beat after commas and sentences, faster when it falls
+  // behind so a long answer doesn't take ages.
+  function speak(m: Message) {
+    const id = ++talk
+    m.shown = 0
+    const step = () => {
+      if (id !== talk || m.shown === undefined) return
+      const behind = m.content.length - m.shown
+      if (behind <= 0) {
+        if (m.streaming) setTimeout(step, 60)
+        else m.shown = undefined
+        return
+      }
+      const ch = m.content[m.shown]
+      m.shown += behind > 120 ? 3 : behind > 60 ? 2 : 1
+      blip(ch)
+      follow(nearBottom())
+      setTimeout(step, /[.!?]/.test(ch) ? 280 : /[,;:]/.test(ch) ? 150 : 55)
+    }
+    step()
+  }
+
   async function send(text: string) {
+    if (voice) wakeVoice() // a key press or tap: sound is allowed now
     messages.push({ role: 'user', content: text, actions: [] })
     messages.push({ role: 'assistant', content: '', actions: [], streaming: true })
     const reply = messages[messages.length - 1]
     const history = messages.slice(0, -1)
+    if (voice) speak(reply)
     busy = true
     controller = new AbortController()
     follow(true)
@@ -81,6 +125,7 @@
   }
 
   function newChat() {
+    hush()
     controller?.abort()
     messages = []
     input?.focus()
@@ -90,6 +135,13 @@
 <div class="page chat">
   <PageHeader title="Chat" description="Nothing here is saved.">
     {#snippet actions()}
+      <button type="button" class="btn btn-secondary voice" aria-pressed={voice} onclick={toggleVoice}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+          {#if voice}<path d="M15.5 9a4 4 0 0 1 0 6 M18 6.5a7.5 7.5 0 0 1 0 11" />{:else}<path d="M16 9.5l5 5 M21 9.5l-5 5" />{/if}
+        </svg>
+        Voice
+      </button>
       {#if messages.length > 0}
         <button type="button" class="btn btn-secondary" onclick={newChat}>New chat</button>
       {/if}
@@ -126,6 +178,20 @@
 </div>
 
 <style>
+  .voice svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .voice[aria-pressed='true'] {
+    color: var(--color-accent-text);
+  }
+
   .chat {
     max-width: var(--content-medium);
     min-height: calc(100dvh - 10rem);

@@ -11,7 +11,9 @@
 
   let commands = $derived([
     { name: '/sens', what: 'Converts a mouse sensitivity between 17 games', who: 'Anyone', on: true },
-    { name: '/restart', what: 'Restarts a game server, at most every 2 minutes', who: 'Verified', on: true },
+    { name: '/start', what: 'Starts a game server', who: 'Verified', on: true },
+    { name: '/stop', what: 'Stops a game server (it saves first)', who: 'Verified', on: true },
+    { name: '/restart', what: 'Restarts a game server; one of these per server every 2 minutes', who: 'Verified', on: true },
     { name: '/whitelist', what: 'Adds, removes or lists players on a server', who: 'Verified', on: true },
     { name: '/blob', what: 'Makes a blob from a name and a color', who: 'Anyone', on: features.blob.enabled },
   ])

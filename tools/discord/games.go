@@ -49,7 +49,8 @@ type WhitelistResult struct {
 // can fake it.
 type Games interface {
 	Servers(ctx context.Context) ([]GameServer, error)
-	Restart(ctx context.Context, id string) error
+	// Power starts, stops or restarts a server (action = start | stop | restart).
+	Power(ctx context.Context, id, action string) error
 	Whitelist(ctx context.Context, id string) ([]string, error)
 	EditWhitelist(ctx context.Context, id, player string, add bool) (WhitelistResult, error)
 }
@@ -86,8 +87,8 @@ func (g *GamesHTTP) Servers(ctx context.Context) ([]GameServer, error) {
 	return out, g.call(ctx, http.MethodGet, "/api/servers", &out)
 }
 
-func (g *GamesHTTP) Restart(ctx context.Context, id string) error {
-	return g.call(ctx, http.MethodPost, "/api/servers/"+url.PathEscape(id)+"/restart", nil)
+func (g *GamesHTTP) Power(ctx context.Context, id, action string) error {
+	return g.call(ctx, http.MethodPost, "/api/servers/"+url.PathEscape(id)+"/"+url.PathEscape(action), nil)
 }
 
 func (g *GamesHTTP) Whitelist(ctx context.Context, id string) ([]string, error) {
