@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Internal calls the other tools' HTTP APIs, like the Discord bot does
@@ -83,4 +85,53 @@ func (c *Internal) Call(ctx context.Context, tool, method, path string, body, ou
 func notFound(err error) bool {
 	var e *APIError
 	return errors.As(err, &e) && e.Status == http.StatusNotFound
+}
+
+// Lines reads a Server-Sent Events stream (the games tool's live log) for
+// at most wait and returns the data lines it got: the log's tail arrives
+// at once, then it would follow forever.
+func (c *Internal) Lines(ctx context.Context, tool, path string, wait time.Duration) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Host = tool + ".internal"
+	res, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't reach the %s tool", tool)
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		json.NewDecoder(io.LimitReader(res.Body, 64*1024)).Decode(&e)
+		return nil, &APIError{Status: res.StatusCode, Message: cmp(e.Error, fmt.Sprintf("the %s tool answered %s", tool, res.Status))}
+	}
+	var lines []string
+	event := ""
+	sc := bufio.NewScanner(res.Body)
+	sc.Buffer(make([]byte, 64*1024), 1<<20)
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case strings.HasPrefix(line, "event: "):
+			event = strings.TrimPrefix(line, "event: ")
+		case strings.HasPrefix(line, "data: "):
+			data := strings.TrimPrefix(line, "data: ")
+			switch event {
+			case "":
+				lines = append(lines, data)
+			case "failure":
+				return lines, errors.New(data)
+			case "end":
+				return lines, nil
+			}
+		case line == "":
+			event = ""
+		}
+	}
+	return lines, nil // the wait ran out: that's how a live stream ends here
 }

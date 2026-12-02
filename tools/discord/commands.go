@@ -49,6 +49,14 @@ func commands(f Features) []*discordgo.ApplicationCommand {
 			},
 		},
 		{
+			Name: "start", Description: "Start a game server (verified people only)", Contexts: guildOnly,
+			Options: []*discordgo.ApplicationCommandOption{server("The server to start")},
+		},
+		{
+			Name: "stop", Description: "Stop a game server (verified people only)", Contexts: guildOnly,
+			Options: []*discordgo.ApplicationCommandOption{server("The server to stop")},
+		},
+		{
 			Name: "restart", Description: "Restart a game server (verified people only)", Contexts: guildOnly,
 			Options: []*discordgo.ApplicationCommandOption{server("The server to restart")},
 		},
@@ -124,8 +132,8 @@ func (b *Bot) handle(ctx context.Context, in invocation, r responder) error {
 	switch in.command {
 	case "sens":
 		return r.send(b.sens(in))
-	case "restart":
-		return b.restart(ctx, in, r)
+	case "start", "stop", "restart":
+		return b.power(ctx, in, r)
 	case "whitelist":
 		return b.whitelist(ctx, in, r)
 	case "blob":
@@ -248,9 +256,17 @@ func (b *Bot) pickServer(ctx context.Context, in invocation, r responder, needWh
 	return srv, true, nil
 }
 
-// restart answers /restart: verified only, one at a time, not twice in a
-// row, and the whole channel sees it happen.
-func (b *Bot) restart(ctx context.Context, in invocation, r responder) error {
+// powerWords: the verb, while it runs, and done.
+var powerWords = map[string][3]string{
+	"start":   {"start", "Starting", "started"},
+	"stop":    {"stop", "Stopping", "stopped"},
+	"restart": {"restart", "Restarting", "restarted"},
+}
+
+// power answers /start, /stop and /restart: verified only, one at a time,
+// not twice in a row on the same server (one cooldown for all three),
+// and the whole channel sees it happen.
+func (b *Bot) power(ctx context.Context, in invocation, r responder) error {
 	if ok, err := b.verified(in, r); !ok {
 		return err
 	}
@@ -258,32 +274,42 @@ func (b *Bot) restart(ctx context.Context, in invocation, r responder) error {
 	if !ok {
 		return err
 	}
-	if srv.Busy != "" {
+	words := powerWords[in.command]
+	switch {
+	case srv.Busy != "":
 		return r.send(reply{private: true, content: fmt.Sprintf("%s is already busy (%s). Give it a minute.", srv.Name, srv.Busy)})
+	case in.command == "start" && srv.State != nil && srv.State.Running:
+		return r.send(reply{private: true, content: srv.Name + " is already running."})
+	case in.command != "start" && srv.State != nil && !srv.State.Running:
+		return r.send(reply{private: true, content: srv.Name + " isn't running. Use `/start`."})
 	}
 	if wait, ok := b.cooldowns.begin(srv.ID, b.now()); !ok {
-		return r.send(reply{private: true, content: fmt.Sprintf("%s was restarted moments ago. Try again in %s if it's still having trouble.", srv.Name, roundUp(wait))})
+		return r.send(reply{private: true, content: fmt.Sprintf("%s was started, stopped or restarted moments ago. Try again in %s.", srv.Name, roundUp(wait))})
 	}
-	if err := r.send(reply{content: fmt.Sprintf("🔄 Restarting **%s** for %s… (this can take a minute while it saves)", srv.Name, in.userName)}); err != nil {
+	note := ""
+	if in.command != "start" {
+		note = " (this can take a minute while it saves)"
+	}
+	if err := r.send(reply{content: fmt.Sprintf("🔄 %s **%s** for %s…%s", words[1], srv.Name, in.userName, note)}); err != nil {
 		return err
 	}
-	b.log.Info("discord restart", "server", srv.ID, "user", in.userName, "user_id", in.userID)
+	b.log.Info("discord "+in.command, "server", srv.ID, "user", in.userName, "user_id", in.userID)
 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	err = b.games.Restart(ctx, srv.ID)
+	err = b.games.Power(ctx, srv.ID, in.command)
 	wake(b.boardsWake) // the status boards show the new state
 	var ge *GamesError
 	switch {
 	case err == nil:
-		return r.edit(reply{content: fmt.Sprintf("✅ **%s** restarted (asked by %s).", srv.Name, in.userName)})
+		return r.edit(reply{content: fmt.Sprintf("✅ **%s** %s (asked by %s).", srv.Name, words[2], in.userName)})
 	case errors.As(err, &ge) && ge.Status == http.StatusConflict:
 		return r.edit(reply{content: "⏳ " + ge.Message})
 	case errors.As(err, &ge):
-		return r.edit(reply{content: fmt.Sprintf("❌ Couldn't restart %s: %s", srv.Name, ge.Message)})
+		return r.edit(reply{content: fmt.Sprintf("❌ Couldn't %s %s: %s", words[0], srv.Name, ge.Message)})
 	default:
-		b.log.Error("discord restart", "server", srv.ID, "err", err)
-		return r.edit(reply{content: fmt.Sprintf("❌ Couldn't restart %s: I lost touch with the game servers.", srv.Name)})
+		b.log.Error("discord "+in.command, "server", srv.ID, "err", err)
+		return r.edit(reply{content: fmt.Sprintf("❌ Couldn't %s %s: I lost touch with the game servers.", words[0], srv.Name)})
 	}
 }
 

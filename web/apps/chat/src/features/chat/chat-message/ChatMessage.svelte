@@ -20,7 +20,9 @@
 
   const chat = toolById('chat')!
   let mine = $derived(message.role === 'user')
-  let thinking = $derived(message.streaming && !message.content && message.actions.length === 0)
+  // With the voice on, the words appear as they're "said".
+  let text = $derived(message.shown === undefined ? message.content : message.content.slice(0, message.shown))
+  let thinking = $derived(message.streaming && !text && message.actions.length === 0)
 </script>
 
 <li class="message" class:mine>
@@ -29,10 +31,10 @@
   </span>
   <div class="stack">
     <span class="visually-hidden">{mine ? 'You' : 'Chat'}:</span>
-    {#if message.content || thinking}
+    {#if text || thinking}
       <div class="bubble">
-        {#if message.content}
-          <p>{message.content}</p>
+        {#if text}
+          <p>{text}</p>
         {:else}
           <span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>
         {/if}

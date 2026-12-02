@@ -1,5 +1,5 @@
 <!--
-  People (decision #61): who may use /restart and /whitelist. Anyone who
+  People (decision #61): who may use /start, /stop, /restart and /whitelist. Anyone who
   tried and isn't verified asks first (Verify / Dismiss). To add someone
   before they try, search the bot's servers by name and tap Verify: no
   user IDs to look up. Typing an ID is still there for people the search
@@ -88,7 +88,7 @@
 
   async function addVerified(user: VerifiedUser) {
     busy = true
-    error = await s.save((c) => c.verified.push(user), `${user.name} can now restart servers and edit whitelists`)
+    error = await s.save((c) => c.verified.push(user), `${user.name} can now start, stop and restart servers and edit whitelists`)
     busy = false
     return !error
   }
@@ -137,7 +137,7 @@
 </script>
 
 <div class="page">
-  <PageHeader title="People" description="Verified people can restart game servers and edit whitelists from Discord." />
+  <PageHeader title="People" description="Verified people can start, stop and restart game servers and edit whitelists from Discord." />
 
   {#if s.status === 'error'}
     <LoadError what="the bot's settings" onretry={s.load} />
@@ -250,7 +250,7 @@
           size="sm"
           icon="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M2.5 20a6.5 6.5 0 0 1 13 0 M16 11l2 2 4-4"
           title="Nobody yet"
-          description="Search for someone above, or verify them when they try /restart or /whitelist."
+          description="Search for someone above, or verify them when they try a verified-only command."
         />
       {:else}
         <Card padding="none">
@@ -258,7 +258,7 @@
             {#each s.config.verified as u (u.user_id)}
               <li class="row">
                 {#if confirming === u.user_id}
-                  <p class="question">Remove {u.name}? They won't be able to restart servers anymore.</p>
+                  <p class="question">Remove {u.name}? They won't be able to control servers anymore.</p>
                   <span class="actions">
                     <button type="button" id="keep-{u.user_id}" class="btn btn-secondary btn-sm" onclick={() => keep(u)}>
                       Keep

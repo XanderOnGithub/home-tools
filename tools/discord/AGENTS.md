@@ -7,7 +7,7 @@ to the bot.
 
 ## What it does
 - `/sens`: mouse sensitivity between 17 games (+ DPI, cm/360°). Anyone.
-- `/restart <server>`: verified people only; one at a time per server
+- `/start`, `/stop`, `/restart <server>`: verified people only; one at a time per server
   (games answers 409), and not again within 2 minutes (`restartCooldown`).
 - `/whitelist add|remove|list <server> [player]`: verified people only.
   Minecraft names over RCON; Valheim SteamID64s (or a
