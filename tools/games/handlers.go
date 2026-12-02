@@ -110,6 +110,7 @@ func register(mux *http.ServeMux, store *Store, docker *Docker, deploy *Deployer
 	mux.HandleFunc("GET /api/discovered", h.getDiscovered)
 	mux.HandleFunc("DELETE /api/servers/{id}", h.deleteServer)
 	mux.HandleFunc("GET /api/servers/{id}/audit", h.getAudit)
+	mux.HandleFunc("GET /api/servers/{id}/playtime", h.getPlaytime)
 }
 
 // serverView is what the browser gets about a server: its config minus

@@ -108,6 +108,10 @@
           reply.content += e.text
           reply.status = undefined
         } else if (e.type === 'tool') {
+          // What it said before looking something up ("Let me check…")
+          // is filler: the answer comes after.
+          reply.content = ''
+          if (reply.shown !== undefined) reply.shown = 0
           reply.status = e.label
           reply.statusArea = e.area
           if (!reply.used?.includes(e.area)) reply.used = [...(reply.used ?? []), e.area]
