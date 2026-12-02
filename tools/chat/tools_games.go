@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -69,24 +70,71 @@ func findServer(ctx context.Context, env Env, ref string) (gameServer, error) {
 	if err != nil {
 		return gameServer{}, err
 	}
-	ref = strings.TrimSpace(ref)
-	var byGame []gameServer
-	for _, s := range all {
-		if strings.EqualFold(s.ID, ref) || strings.EqualFold(s.Name, ref) {
-			return s, nil
-		}
-		if strings.EqualFold(s.Game, ref) || strings.EqualFold(s.Game+" server", ref) {
-			byGame = append(byGame, s)
-		}
-	}
-	if len(byGame) == 1 {
-		return byGame[0], nil
+	if s, ok := matchServer(all, ref); ok {
+		return s, nil
 	}
 	names := make([]string, len(all))
 	for i, s := range all {
 		names[i] = s.Name
 	}
 	return gameServer{}, fmt.Errorf("no single server called %q; the servers are %s", ref, list(names))
+}
+
+// matchServer finds the one server ref means, from strictest to
+// loosest: its ID or name; its game ("minecraft") when there's one of
+// that game; then words: "the Starport Minecraft server" matches a
+// server named "Starport" (its name inside ref, or ref inside its name),
+// narrowed by the game if ref names one. Never a guess between two.
+func matchServer(all []gameServer, ref string) (gameServer, bool) {
+	ref = strings.TrimSpace(ref)
+	var byGame []gameServer
+	for _, s := range all {
+		if strings.EqualFold(s.ID, ref) || strings.EqualFold(s.Name, ref) {
+			return s, true
+		}
+		if strings.EqualFold(s.Game, ref) || strings.EqualFold(s.Game+" server", ref) {
+			byGame = append(byGame, s)
+		}
+	}
+	if len(byGame) == 1 {
+		return byGame[0], true
+	}
+	words := func(x string) string {
+		x = strings.ToLower(x)
+		x = strings.NewReplacer("-", " ", "_", " ", "'s", "").Replace(x)
+		f := slices.DeleteFunc(strings.Fields(x), func(w string) bool { return w == "the" || w == "server" || w == "servers" })
+		return " " + strings.Join(f, " ") + " "
+	}
+	r := words(ref)
+	if strings.TrimSpace(r) == "" {
+		return gameServer{}, false
+	}
+	var hits, games []gameServer
+	for _, s := range all {
+		g := " " + s.Game + " "
+		if strings.Contains(r, g) {
+			games = append(games, s)
+		}
+		for _, n := range []string{words(s.Name), words(s.ID)} {
+			if strings.TrimSpace(n) == "" || strings.TrimSpace(n) == s.Game {
+				continue
+			}
+			if strings.Contains(r, n) || strings.Contains(n, r) {
+				hits = append(hits, s)
+				break
+			}
+		}
+	}
+	if len(hits) > 1 && len(games) > 0 { // two Starports: the game decides
+		hits = slices.DeleteFunc(hits, func(s gameServer) bool { return !strings.Contains(r, " "+s.Game+" ") })
+	}
+	if len(hits) == 1 {
+		return hits[0], true
+	}
+	if len(hits) == 0 && len(games) == 1 { // "my minecraft world"
+		return games[0], true
+	}
+	return gameServer{}, false
 }
 
 func gameServersTool() Tool {
@@ -136,7 +184,7 @@ func gameServersTool() Tool {
 func manageGameServerTool() Tool {
 	return Tool{
 		Name:        "manage_game_server",
-		Description: "Start, stop, restart or rename a game server. The person confirms before it happens.",
+		Description: "Start, stop, restart or rename a game server. Call it whenever they ask for one of these: it shows them a Confirm card, and nothing happens until they press it.",
 		Params: schema(map[string]any{
 			"server":   str("The server's name"),
 			"action":   enum("What to do", "start", "stop", "restart", "rename"),

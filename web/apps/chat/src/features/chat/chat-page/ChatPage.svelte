@@ -107,6 +107,10 @@
         if (e.type === 'token') {
           reply.content += e.text
           reply.status = undefined
+        } else if (e.type === 'reset') {
+          // It promised a card without making one; it's trying again.
+          reply.content = ''
+          if (reply.shown !== undefined) reply.shown = 0
         } else if (e.type === 'tool') {
           // What it said before looking something up ("Let me check…")
           // is filler: the answer comes after.
