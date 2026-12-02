@@ -197,6 +197,27 @@ func (h *handlers) fill(ctx context.Context, v *serverView, srv Server) {
 			}
 		}
 		v.Players = &p
+	case GameZomboid, GameEnshrouded:
+		if srv.Query == "" {
+			return
+		}
+		ask := queryPlayers
+		if srv.Game == GameZomboid {
+			ask = zomboidPlayers
+		}
+		p, err := ask(ctx, srv)
+		if err != nil {
+			h.log.Debug("player query", "server", srv.ID, "err", err)
+			v.PlayersError = "couldn't ask the game who's online"
+			return
+		}
+		v.Players = &p
+	case GameTerraria, GameSevenDays: // joins and leaves are in the log
+		if logErr != nil {
+			v.PlayersError = "couldn't read the server's log"
+			return
+		}
+		v.Players = &Players{Online: len(online), Names: online}
 	}
 }
 

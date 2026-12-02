@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,4 +90,55 @@ func parseMinecraftList(out string) (Players, map[string]string, error) {
 		}
 	}
 	return Players{Online: online, Max: maxPlayers, Names: names}, uuids, nil
+}
+
+// zomboidPlayers asks Project Zomboid over RCON who's online. Its answer:
+//
+//	Players connected (2):
+//	-Ragnhild
+//	-Bob
+func zomboidPlayers(ctx context.Context, srv Server) (Players, error) {
+	if srv.Query == "" {
+		return Players{}, errNoQuery
+	}
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	out, err := rconRun(ctx, srv.Query, srv.RCONPassword, "players")
+	if err != nil {
+		return Players{}, err
+	}
+	return parseZomboidPlayers(out)
+}
+
+var zomboidCount = regexp.MustCompile(`Players connected \((\d+)\)`)
+
+func parseZomboidPlayers(out string) (Players, error) {
+	m := zomboidCount.FindStringSubmatch(out)
+	if m == nil {
+		return Players{}, errors.New("unexpected answer to players: " + strings.TrimSpace(out))
+	}
+	n, _ := strconv.Atoi(m[1])
+	names := []string{}
+	for line := range strings.SplitSeq(out, "\n") {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "-"); ok && name != "" {
+			names = append(names, name)
+		}
+	}
+	return Players{Online: n, Names: names}, nil
+}
+
+// queryPlayers asks a Steam query port (A2S) for the count and slots.
+// Names only when the game sends them (Enshrouded doesn't, as a rule).
+func queryPlayers(ctx context.Context, srv Server) (Players, error) {
+	if srv.Query == "" {
+		return Players{}, errNoQuery
+	}
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	p, err := a2sPlayers(ctx, srv.Query)
+	if err != nil {
+		return Players{}, err
+	}
+	p.Names = slices.DeleteFunc(p.Names, func(n string) bool { return n == "" })
+	return p, nil
 }

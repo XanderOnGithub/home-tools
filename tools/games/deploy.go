@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -226,6 +227,12 @@ func (d *Deployer) compose(info GameInfo, srv Server, v Values, b Build) ([]byte
 		"deploy":            map[string]any{"resources": map[string]any{"limits": limits}},
 		"labels":            map[string]string{"home-tools.server": srv.ID, "home-tools.game": string(srv.Game)},
 	}
+	if len(b.Command) > 0 {
+		service["command"] = b.Command
+	}
+	if b.Console {
+		service["stdin_open"], service["tty"] = true, true
+	}
 	main := map[string]any{
 		"name":     srv.ID,
 		"services": map[string]any{srv.ID: service},
@@ -244,6 +251,25 @@ func (d *Deployer) compose(info GameInfo, srv Server, v Values, b Build) ([]byte
 		},
 	}
 	return json.MarshalIndent(main, "", "  ")
+}
+
+// prepareFolders creates b's volume folders owned by b.Owner, for images
+// that don't run as root. Nothing to do for the others: Docker creates
+// missing bind folders itself, as root, which is what they run as.
+func prepareFolders(storage string, b Build) error {
+	if b.Owner == nil {
+		return nil
+	}
+	for _, vol := range b.Volumes {
+		dir := path.Join(storage, vol.Sub)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		if err := os.Chown(dir, b.Owner.UID, b.Owner.GID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // slug turns a server name into an ID: "Summer Craft!" → "summer-craft".
@@ -422,6 +448,12 @@ func (d *Deployer) run(job *Job, p plan) {
 	srv := p.server
 
 	d.set(job, 1, StepRunning, "")
+	if err := prepareFolders(srv.Managed.Storage, p.build); err != nil {
+		d.log.Error("prepare folders", "server", srv.ID, "err", err)
+		d.audit.Record("create", srv.ID, false, err.Error())
+		d.set(job, 1, StepFailed, "Home Tools couldn't prepare the server's folders ("+err.Error()+"). Is "+d.storage+" mounted into Home Tools?")
+		return
+	}
 	ictx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	err := d.zima.Install(ictx, p.compose, false)
 	cancel()

@@ -11,7 +11,7 @@ import (
 // next look. A server's own picture wins over its game's:
 //
 //	art/<server id>.jpg       this server's cover (e.g. a screenshot of its world)
-//	art/<game>.jpg            every server of that game ("minecraft", "valheim")
+//	art/<game>.jpg            every server of that game ("minecraft", "valheim", "terraria", "zomboid", "7dtd", "enshrouded")
 //	art/<server id>-icon.png  a square icon, same order
 //	art/<game>-icon.png
 //

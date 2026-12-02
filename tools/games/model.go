@@ -61,11 +61,19 @@ type Managed struct {
 type Game string
 
 const (
-	GameMinecraft Game = "minecraft"
-	GameValheim   Game = "valheim"
+	GameMinecraft  Game = "minecraft"
+	GameValheim    Game = "valheim"
+	GameTerraria   Game = "terraria"
+	GameZomboid    Game = "zomboid" // Project Zomboid
+	GameSevenDays  Game = "7dtd"    // 7 Days to Die
+	GameEnshrouded Game = "enshrouded"
 )
 
-var AllGames = []Game{GameMinecraft, GameValheim}
+var AllGames = []Game{GameMinecraft, GameValheim, GameTerraria, GameZomboid, GameSevenDays, GameEnshrouded}
+
+// usesRCON says whether g's query address is an RCON port (which needs
+// rcon_password): Minecraft and Project Zomboid.
+func usesRCON(g Game) bool { return g == GameMinecraft || g == GameZomboid }
 
 // ErrInvalid marks data that breaks a rule (HTTP 400).
 var ErrInvalid = errors.New("invalid")
@@ -92,10 +100,10 @@ func (s Server) Validate() error {
 		return fmt.Errorf("%w server %s: unknown game %q", ErrInvalid, s.ID, s.Game)
 	case !containerName.MatchString(s.Container):
 		return fmt.Errorf("%w server %s: bad container name %q", ErrInvalid, s.ID, s.Container)
-	case s.Game == GameMinecraft && s.Query != "" && s.RCONPassword == "":
-		return fmt.Errorf("%w server %s: Minecraft's query (RCON) needs rcon_password", ErrInvalid, s.ID)
-	case s.Game != GameMinecraft && s.RCONPassword != "":
-		return fmt.Errorf("%w server %s: rcon_password is only for Minecraft", ErrInvalid, s.ID)
+	case usesRCON(s.Game) && s.Query != "" && s.RCONPassword == "":
+		return fmt.Errorf("%w server %s: the query (RCON) needs rcon_password", ErrInvalid, s.ID)
+	case !usesRCON(s.Game) && s.RCONPassword != "":
+		return fmt.Errorf("%w server %s: rcon_password is only for Minecraft and Project Zomboid", ErrInvalid, s.ID)
 	case s.Managed != nil && (!jsonfile.ValidID(s.Managed.App) || !filepath.IsAbs(s.Managed.Storage)):
 		return fmt.Errorf("%w server %s: managed needs an app ID and an absolute storage folder", ErrInvalid, s.ID)
 	case s.Files != "" && (!filepath.IsAbs(s.Files) || filepath.Clean(s.Files) != s.Files):

@@ -390,7 +390,7 @@ func TestDeployOff(t *testing.T) {
 	rec := send(h, "GET", "/api/catalog", "")
 	var c catalog
 	json.Unmarshal(rec.Body.Bytes(), &c)
-	if c.Ready || !strings.Contains(c.Reason, "ZIMAOS_USERNAME") || len(c.Games) != 2 || c.Games[0].Fields[0].Key != "name" {
+	if c.Ready || !strings.Contains(c.Reason, "ZIMAOS_USERNAME") || len(c.Games) != len(adapters) || c.Games[0].Fields[0].Key != "name" {
 		t.Errorf("catalog = %s", rec.Body)
 	}
 	if rec := send(h, "POST", "/api/deploy", `{"game":"minecraft","values":{}}`); rec.Code != http.StatusServiceUnavailable {

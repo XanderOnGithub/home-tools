@@ -1,7 +1,7 @@
 // Game servers (Go: games.Server + its live Docker state, decision #37).
 import { api } from '@home-tools/ui/api'
 
-export type Game = 'minecraft' | 'valheim'
+export type Game = 'minecraft' | 'valheim' | 'terraria' | 'zomboid' | '7dtd' | 'enshrouded'
 
 export type ServerState = {
   running: boolean
@@ -40,7 +40,14 @@ export type ArtKind = 'cover' | 'icon'
 
 export type Action = 'start' | 'stop' | 'restart'
 
-export const GAMES: Record<Game, string> = { minecraft: 'Minecraft', valheim: 'Valheim' }
+export const GAMES: Record<Game, string> = {
+  minecraft: 'Minecraft',
+  valheim: 'Valheim',
+  terraria: 'Terraria',
+  zomboid: 'Project Zomboid',
+  '7dtd': '7 Days to Die',
+  enshrouded: 'Enshrouded',
+}
 
 /** A server file that didn't load at startup (a typo made by hand). */
 export interface BrokenServer {

@@ -75,7 +75,8 @@ Once, over SSH and in ZimaOS:
    Stopped (not "Unavailable"), and a server's page shows its live log.
 
 ### Creating servers from Home Tools (decision #66)
-"New server" installs Minecraft or Valheim servers as ZimaOS apps through
+"New server" installs Minecraft, Valheim, Terraria, Project Zomboid, 7 Days to Die
+or Enshrouded servers as ZimaOS apps through
 ZimaOS's own app API (the one its dashboard uses). Once:
 1. In the Home Tools app's settings on ZimaOS, fill in `ZIMAOS_USERNAME`
    and `ZIMAOS_PASSWORD` (your dashboard sign-in) and `GAMES_ADDRESS`
