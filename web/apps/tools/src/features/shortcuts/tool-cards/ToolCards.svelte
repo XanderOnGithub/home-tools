@@ -7,13 +7,14 @@
 -->
 <script lang="ts">
   import { ToolMascot } from '@home-tools/ui/tool-mascot'
-  import { TOOLS, toolUrl } from '@home-tools/ui/tools'
+  import { availableTools } from '@home-tools/ui/available-tools'
+  import { toolUrl } from '@home-tools/ui/tools'
 </script>
 
 <section class="tools" aria-labelledby="tools-title">
   <h2 id="tools-title">Pick a tool</h2>
   <ul class="cards">
-    {#each TOOLS as tool (tool.id)}
+    {#each availableTools() as tool (tool.id)}
       <li>
         <a class="card" href={toolUrl(tool.id, location)} data-accent={tool.color}>
           <span class="stage">

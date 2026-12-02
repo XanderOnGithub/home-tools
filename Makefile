@@ -1,4 +1,4 @@
-.PHONY: run web web-games web-discord web-tools build test vet fmt check
+.PHONY: run web web-games web-discord web-tools web-chat build test vet fmt check
 
 # Local dev serves one tool on every host (localhost has no subdomain).
 TOOL ?= fitness
@@ -17,6 +17,11 @@ web-discord:  # Discord settings on http://localhost:5175
 
 web-tools:  # tools home page on http://localhost:5176 (no API needed)
 	pnpm --dir web dev:tools
+
+# Chat: run the API with OLLAMA_URL set (go run ./cmd/home-tools -tool chat
+# -tools-url <a second server for games/discord/fitness>).
+web-chat:  # chat on http://localhost:5177
+	pnpm --dir web dev:chat
 
 # Production binary with the UI built in.
 build:

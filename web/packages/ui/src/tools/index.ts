@@ -10,6 +10,9 @@ export type Tool = {
   description: string // one short line under the name
   icon: string // glyph: SVG path in a 24×24 box, stroked (same as NavLink icons)
   color: ProfileColor // the icon tile's color
+  // Optional tools (the chat, #74) only run when configured; shortcuts to
+  // them show only where the server says so (availableTools).
+  optional?: boolean
 }
 
 /** The tools, in the order the home page shows them. */
@@ -35,6 +38,14 @@ export const TOOLS: Tool[] = [
     description: 'The bot and its features',
     icon: 'M4 5h16v11H9l-5 4z M9 10.5h.01 M15 10.5h.01', // a chat bubble with a face: the bot
     color: 'blue',
+  },
+  {
+    id: 'chat',
+    name: 'Chat',
+    description: 'Ask, and confirm before anything changes',
+    icon: 'M4 5h16v11H9l-5 4z M12 7.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z', // a bubble with a sparkle
+    color: 'purple',
+    optional: true,
   },
 ]
 

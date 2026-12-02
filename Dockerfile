@@ -18,6 +18,7 @@ COPY web/apps/fitness/package.json apps/fitness/
 COPY web/apps/games/package.json apps/games/
 COPY web/apps/discord/package.json apps/discord/
 COPY web/apps/tools/package.json apps/tools/
+COPY web/apps/chat/package.json apps/chat/
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
@@ -34,6 +35,7 @@ COPY --from=web /src/web/apps/fitness/dist web/apps/fitness/dist
 COPY --from=web /src/web/apps/games/dist web/apps/games/dist
 COPY --from=web /src/web/apps/discord/dist web/apps/discord/dist
 COPY --from=web /src/web/apps/tools/dist web/apps/tools/dist
+COPY --from=web /src/web/apps/chat/dist web/apps/chat/dist
 # VERSION (the commit, from CI) shows in the log and /healthz.
 ARG VERSION=dev
 RUN go build -tags webembed -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/home-tools ./cmd/home-tools \

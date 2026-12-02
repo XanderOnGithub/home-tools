@@ -46,6 +46,11 @@ export const PROPS: Record<string, PropPart[]> = {
     { tag: 'circle', paint: 'dot', cx: 86, cy: -4, r: 2.6 },
     { tag: 'circle', paint: 'dot', cx: 93, cy: -4, r: 2.6 },
   ],
+  // Two sparkles over its head: the chat (it thinks).
+  chat: [
+    { tag: 'path', paint: 'ink', d: 'M84 -16Q86 -6 96 -4Q86 -2 84 8Q82 -2 72 -4Q82 -6 84 -16z' },
+    { tag: 'path', paint: 'ink', d: 'M68 -20Q69 -15 74 -14Q69 -13 68 -8Q67 -13 62 -14Q67 -15 68 -20z' },
+  ],
   // A little roof, with a chimney.
   tools: [
     { tag: 'rect', paint: 'ink', x: 61, y: 1, width: 7, height: 14, rx: 1.5 },

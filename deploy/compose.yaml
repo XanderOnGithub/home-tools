@@ -14,6 +14,9 @@ services:
       TZ: ${TZ:-America/New_York}
       # Only <tool>.<DOMAIN> is served (decision #48: DNS rebinding).
       DOMAIN: ${DOMAIN}
+      # Chat (decision #74): Ollama's address; empty = no chat.
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
     volumes:
       # Plain host folder (users/, fitness/, games/, discord/), so it's
       # backed up and editable like any other files.
