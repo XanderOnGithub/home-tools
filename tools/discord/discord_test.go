@@ -214,11 +214,11 @@ func TestSensCommand(t *testing.T) {
 
 func TestComplete(t *testing.T) {
 	b, _ := newTestBot(t)
-	got := b.complete(context.Background(), invocation{command: "restart", focused: "server", opts: map[string]any{"server": "val"}})
+	got := b.complete(context.Background(), invocation{userID: alice, command: "restart", focused: "server", opts: map[string]any{"server": "val"}})
 	if len(got) != 1 || got[0].value != "valheim" {
 		t.Errorf("complete = %+v", got)
 	}
-	if got := b.complete(context.Background(), invocation{command: "restart", focused: "server", opts: map[string]any{}}); len(got) != 2 {
+	if got := b.complete(context.Background(), invocation{userID: alice, command: "restart", focused: "server", opts: map[string]any{}}); len(got) != 2 {
 		t.Errorf("empty input: %+v (archived must be hidden)", got)
 	}
 }

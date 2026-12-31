@@ -10,6 +10,9 @@
   let { features }: { features: Features } = $props()
 
   let commands = $derived([
+    { name: '/avatar', what: 'Open a profile or server avatar privately', who: 'Anyone', on: true },
+    { name: '/teams', what: 'Pick 2–20 people and reshuffle two sides before sharing', who: 'Anyone', on: true },
+    { name: 'Quote', what: 'Select Apps → Quote on a message to preview it with a source link', who: 'Anyone', on: true },
     { name: '/sens', what: 'Pick two games, preview your sensitivity privately and share the result', who: 'Anyone', on: true },
     { name: '/start', what: 'Starts a game server', who: 'Verified', on: true },
     { name: '/stop', what: 'Stops a game server (it saves first)', who: 'Verified', on: true },

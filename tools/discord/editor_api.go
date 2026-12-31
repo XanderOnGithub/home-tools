@@ -120,9 +120,15 @@ func (b *Bot) act(r *interactionResponder, user, id string, values []string, fie
 	action := parts[2]
 	switch action {
 	case "settings":
+		if d.kind != "blob" && d.kind != "sens" {
+			return reject("Use the latest preview.")
+		}
 		url := discordgo.EndpointInteractionResponse(r.i.ID, r.i.Token)
 		return r.post("POST", url, d.modal(), nil)
 	case "share":
+		if d.channel != "" && d.channel != r.i.ChannelID {
+			return reject("Share from the original channel.")
+		}
 		if !d.ready() {
 			return reject("Finish your settings before sharing.")
 		}

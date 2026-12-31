@@ -17,14 +17,16 @@ import (
 // Drafts live only in memory. Rotate the control ID after each successful
 // edit so a late modal or double click can't overwrite a newer preview.
 type draft struct {
-	id, owner, kind string
-	expires         time.Time
-	name            string
-	hex             uint32
-	animated        bool
-	from, to        string
-	value           float64
-	dpi, target     int
+	players                []string
+	channel, quote, source string
+	id, owner, kind        string
+	expires                time.Time
+	name                   string
+	hex                    uint32
+	animated               bool
+	from, to               string
+	value                  float64
+	dpi, target            int
 }
 
 type editorStore struct {
@@ -95,6 +97,10 @@ func (b *Bot) openEditor(in invocation, r responder) error {
 		}
 		d.value, d.dpi, d.target = in.num("value"), in.integer("from_dpi"), in.integer("to_dpi")
 	}
+	return b.startPreview(d, r)
+}
+
+func (b *Bot) startPreview(d draft, r responder) error {
 	if err := r.later(true); err != nil {
 		return err
 	}
@@ -130,10 +136,23 @@ func (d draft) games(action, label, slug string) discordgo.ActionsRow {
 }
 
 func (d draft) ready() bool {
-	return d.kind == "blob" || d.from != "" && d.to != "" && d.value > 0 && (d.target == 0 || d.dpi > 0)
+	switch d.kind {
+	case "Quote":
+		return d.quote != "" && d.source != ""
+	case "blob":
+		return true
+	case "teams":
+		return len(d.players) >= 2
+	case "sens":
+		return d.from != "" && d.to != "" && d.value > 0 && (d.target == 0 || d.dpi > 0)
+	}
+	return false
 }
 
 func (b *Bot) result(d draft) reply {
+	if d.kind == "Quote" || d.kind == "teams" {
+		return d.communityResult()
+	}
 	if d.kind == "blob" {
 		return b.drawBlob(d.name, d.hex, d.animated)
 	}
@@ -164,17 +183,23 @@ func (b *Bot) preview(d draft) reply {
 		return discordgo.Button{CustomID: d.control(action), Label: label, Style: style, Disabled: disabled}
 	}
 	var actions []discordgo.MessageComponent
-	if d.kind == "blob" {
+	if d.kind == "teams" {
+		rep.rows = []discordgo.ActionsRow{d.playerMenu()}
+		actions = []discordgo.MessageComponent{button("shuffle", "Reshuffle", discordgo.PrimaryButton, !d.ready())}
+	} else if d.kind == "blob" {
 		toggle := "Animate"
 		if d.animated {
 			toggle = "Make still"
 		}
 		actions = []discordgo.MessageComponent{button("settings", "Name & color", discordgo.PrimaryButton, false), button("animate", toggle, discordgo.SecondaryButton, false), button("random", "Randomize", discordgo.SecondaryButton, false)}
-	} else {
+	} else if d.kind == "sens" {
 		rep.rows = []discordgo.ActionsRow{d.games("from", "From · Current game", d.from), d.games("to", "To · Target game", d.to)}
 		actions = []discordgo.MessageComponent{button("settings", "Sensitivity & DPI", discordgo.PrimaryButton, false), button("swap", "Swap games", discordgo.SecondaryButton, d.from == "" || d.to == "")}
 	}
-	rep.rows = append(rep.rows, discordgo.ActionsRow{Components: actions}, discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+	if len(actions) > 0 {
+		rep.rows = append(rep.rows, discordgo.ActionsRow{Components: actions})
+	}
+	rep.rows = append(rep.rows, discordgo.ActionsRow{Components: []discordgo.MessageComponent{
 		button("share", "Share", discordgo.SuccessButton, !d.ready() || d.kind == "blob" && rep.file == nil), button("cancel", "Cancel", discordgo.SecondaryButton, false),
 	}})
 	if rep.detail != "" {
@@ -185,7 +210,13 @@ func (b *Bot) preview(d draft) reply {
 }
 
 func (d *draft) change(action string, values []string, fields map[string]string) string {
+	if d.kind == "teams" {
+		return d.changeTeams(action, values)
+	}
 	const invalid = "That control is unavailable. Use the latest preview."
+	if d.kind == "Quote" {
+		return invalid
+	}
 	if d.kind == "blob" {
 		switch action {
 		case "animate":

@@ -53,11 +53,30 @@ rate-limited requests for V2 writes. Its webhook edit struct lacks flags
 and its message decoder rejects type 24. Decode only the ID on board creation.
 Rendering and hashing cost linear time in the displayed text.
 
+## Community commands
+
+- **/avatar** uses the selected member or the caller. Discord supplies the
+  images. A server-specific avatar appears first when available, with links
+  for both versions. The reply stays private.
+- **/teams** uses Discord’s member picker for 2–20 players. A random split
+  keeps the sizes within one player. Reshuffling keeps the roster. No rank
+  data, voice tracking or game account linking is involved.
+- **Apps → Quote** uses the selected message and author. A private preview
+  shows the text and source link. Share posts the snapshot in the same
+  channel. It does not follow edits or deletions. Spoilers, webhook posts,
+  empty text and oversized quotes are rejected.
+
+These three actions bypass household command history. Team and quote drafts
+use the same bounded, in-memory preview store. No server browser is exposed.
+
 ## Live checks
 
 Use a separate test bot, test data and a private guild. Avoid production
 servers for power tests.
 
+- Check both avatar links, an odd-sized team shuffle, a shared quote and
+  the original message link. Confirm that no team selection sends a ping
+  and an unverified account gets no server suggestions.
 - On desktop and phone, migrate an embed board. Check the same message link,
   disclosure, empty server, offline state and an unchanged tick. Delete the
   message and change status to check recreation. See [rollback](../../deploy/README.md#manual-update-without-github-actions).

@@ -51,7 +51,7 @@ func clip(s string, n int) string {
 
 func (rep reply) card() discordgo.Container {
 	accent := rep.accent
-	if accent == 0 && rep.alt == "" {
+	if accent == 0 && rep.file == nil {
 		accent = neutral
 	}
 	var parts []discordgo.MessageComponent
@@ -64,6 +64,9 @@ func (rep reply) card() discordgo.Container {
 	}
 	if rep.roster != "" {
 		parts = append(parts, disclosure{"Playing now", []discordgo.MessageComponent{discordgo.TextDisplay{Content: clip(rep.roster, 1200)}}})
+	}
+	if rep.image != "" {
+		parts = append(parts, discordgo.MediaGallery{Items: []discordgo.MediaGalleryItem{{Media: discordgo.UnfurledMediaItem{URL: rep.image}, Description: &rep.alt}}})
 	}
 	if rep.file != nil {
 		media := discordgo.UnfurledMediaItem{URL: "attachment://" + rep.file.name}

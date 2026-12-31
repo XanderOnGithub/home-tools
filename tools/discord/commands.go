@@ -67,6 +67,11 @@ func commands(f Features) []*discordgo.ApplicationCommand {
 			},
 		},
 	}
+	cmds = append(cmds,
+		&discordgo.ApplicationCommand{Name: "avatar", Description: "View your avatar or another member’s avatar privately", Contexts: everywhere, Options: []*discordgo.ApplicationCommandOption{{Type: discordgo.ApplicationCommandOptionUser, Name: "member", Description: "Whose avatar to view"}}},
+		&discordgo.ApplicationCommand{Name: "teams", Description: "Pick players and shuffle two teams privately before sharing", Contexts: guildOnly},
+		&discordgo.ApplicationCommand{Name: "Quote", Type: discordgo.MessageApplicationCommand, Contexts: guildOnly},
+	)
 	if f.Blob.Enabled {
 		colors := make([]*discordgo.ApplicationCommandOptionChoice, len(AllColors))
 		for i, c := range AllColors {
@@ -121,6 +126,7 @@ func (in invocation) integer(name string) int { i, _ := in.opts[name].(int64); r
 
 // reply is a message the bot answers with.
 type reply struct {
+	image                      string
 	content                    string
 	title, detail, roster, alt string
 	accent                     int
@@ -453,7 +459,7 @@ type choice struct{ name, value string }
 // command can use, matching what's typed (case-insensitive, anywhere in
 // the name), at most 25 (Discord's limit). O(n) over a handful of servers.
 func (b *Bot) complete(ctx context.Context, in invocation) []choice {
-	if in.focused != "server" {
+	if in.focused != "server" || !b.store.IsVerified(in.userID) {
 		return nil
 	}
 	lookup, cancel := context.WithTimeout(ctx, 1800*time.Millisecond)
@@ -510,7 +516,14 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 		}
 		return
 	}
-	if err := b.handle(ctx, in, &interactionResponder{s: s, i: i.Interaction}); err != nil {
+	r := &interactionResponder{s: s, i: i.Interaction}
+	if in.command == "avatar" || in.command == "Quote" || in.command == "teams" {
+		if err := b.community(i.Interaction, in, r); err != nil {
+			b.log.Warn("discord community command failed", "command", in.command)
+		}
+		return
+	}
+	if err := b.handle(ctx, in, r); err != nil {
 		b.log.Warn("discord answer", "command", in.command, "err", err)
 	}
 }
