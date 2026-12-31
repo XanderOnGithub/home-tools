@@ -226,41 +226,38 @@ back, set the image tag to an older `sha-<commit>`.
 
 ### Manual update without GitHub Actions
 
-For the Intel/AMD ZimaOS server, build on your PC with Git Bash and
-Docker Desktop in Linux container mode. This replaces only Home Tools.
-Caddy, the socket proxy, your mounted data and the Discord token stay put.
-No local Go, Node or pnpm installation is needed.
+On your Mac or PC, start Docker Desktop with Linux containers and use
+Terminal or Git Bash in a clean checkout. Only Home Tools is published.
+Caddy, the socket proxy and your mounted data are unchanged.
 
-1. Check out the commit you want. For a normal update, run `git switch main`
-   and `git pull --ff-only`. To test a branch, check out that branch instead.
-   Keep your working tree clean. The script sends only files from the Git commit.
-2. In the repo, run `bash deploy/manual-release.sh` for a local build.
-   This runs the Go checks with race detection, the vulnerability scan,
-   Svelte and TypeScript checks, and the production build. It stops on error.
-3. To publish, sign in once to GHCR. Use a short-lived
-   [classic GitHub token with write:packages](https://github.com/settings/tokens/new?scopes=write:packages)
-   as the password at Docker's prompt. Keep the token out of commands and files.
+1. Sign in once using a [classic token with write:packages](https://github.com/settings/tokens/new?scopes=write:packages)
+   at Docker's password prompt. Keep the token out of files and commands.
 
    ```bash
    docker login ghcr.io -u XanderOnGithub
+   ```
+
+2. For each release, run these commands from the repository.
+
+   ```bash
+   git switch main
+   git pull --ff-only
    bash deploy/manual-release.sh --push
    ```
 
-   The publish command runs the checks too, so you can skip step 2. It
-   pushes a public `manual-amd64-<full commit>` tag to your existing package.
-   It leaves the multi-platform `latest` and `sha-…` tags alone. If login fails,
-   check the token's expiry and package write access. Use `docker logout ghcr.io`
-   on a shared machine.
-4. Record the running commit from `https://tools.<domain>/healthz` and the
-   current image tag. Back up the data folder before switching. In ZimaOS
-   edit the existing Home Tools app's image to the exact reference printed
-   by the script. If the form splits out the tag, put only the part after
-   the colon in Tag. Keep all environment variables, mounts, command and
-   ports. Save and pull the new image. Expect a brief reconnect.
-5. Check that `/healthz` matches the printed commit and the Discord page
-   shows the bot online. Smoke-test [the cards](../tools/discord/COMPONENTS.md).
-   Future updates use another manual tag, or switch back to `latest` once
-   Actions publishes the desired version.
+   The script checks that HEAD matches main on origin, then runs the Go,
+   vulnerability and web checks. It creates or reuses a dedicated Buildx
+   builder named `home-tools-release`. It publishes one Linux AMD64/ARM64
+   image index as `sha-<full commit>`, checks main again, and promotes that
+   index to `ghcr.io/xanderongithub/home-tools:latest`. If main moved, pull
+   and rerun. Without `--push` it checks and loads an AMD64 image locally
+   from any clean branch.
+
+3. Keep ZimaOS on `ghcr.io/xanderongithub/home-tools:latest`. If pinned to
+   a manual tag, switch back once. Use your normal app update process or
+   wait for your existing automatic updater. Publishing does not restart
+   the running container. Verify `https://tools.<domain>/healthz` matches
+   the printed commit and check the bot reconnects.
 
 **Rollback.** Restore the previous manual tag or the previous CI build's
 `sha-<full commit>` and verify health again. Discord's V2 flag is permanent
