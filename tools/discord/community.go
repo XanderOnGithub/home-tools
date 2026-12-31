@@ -128,6 +128,16 @@ func (b *Bot) community(i *discordgo.Interaction, in invocation, r responder) er
 		return r.send(avatarCard(i))
 	}
 	d := draft{kind: in.command, channel: i.ChannelID}
+	if in.command == "status" {
+		d.service = in.str("game")
+		if d.service == "" {
+			d.service = "all"
+		}
+		if _, ok := lookupProvider(d.service); !ok && d.service != "all" {
+			return r.send(reply{private: true, content: "Select a game or platform from the list."})
+		}
+		d.eu = in.str("region") == "eu"
+	}
 	if in.command == "Quote" {
 		var problem string
 		d, problem = quoteDraft(i)

@@ -175,10 +175,10 @@ func TestFeatureCommands(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names(Features{}); got != "sens,start,stop,restart,whitelist,avatar,teams,Quote" {
+	if got := names(Features{}); got != "sens,start,stop,restart,whitelist,status,avatar,teams,Quote" {
 		t.Errorf("all off: %s", got)
 	}
-	if got := names(Features{Blob: BlobFeature{Enabled: true}}); got != "sens,start,stop,restart,whitelist,avatar,teams,Quote,blob" {
+	if got := names(Features{Blob: BlobFeature{Enabled: true}}); got != "sens,start,stop,restart,whitelist,status,avatar,teams,Quote,blob" {
 		t.Errorf("blob on: %s", got)
 	}
 }

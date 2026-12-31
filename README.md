@@ -124,6 +124,7 @@ trusted home network).
 | --- | --- | --- |
 | `/start` `/stop` `/restart` | Verified people | Starts, stops (saving the world first) or restarts a game server. One action per server every 2 minutes, shared by the three |
 | `/whitelist add\|remove\|list` | Verified people | The Minecraft whitelist, or Valheim's permitted list (by SteamID64) |
+| `/status [game] [region]` | Anyone | [Public incident reports and activity](tools/discord/COMPONENTS.md#public-service-status) for 15 games and platforms, with opt-in recovery DMs |
 | `/avatar [member]` | Anyone | View a server or profile picture privately and open it at full size |
 | `/teams` | Server members | Select 2–20 players, reshuffle two random sides and share without pinging |
 | Apps → Quote | Server members | Preview a selected message with attribution and share in the same channel |

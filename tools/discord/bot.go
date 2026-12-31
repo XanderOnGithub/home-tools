@@ -20,11 +20,12 @@ import (
 // persona. Without a token it stays offline and the settings page still
 // works.
 type Bot struct {
-	store *Store
-	games Games
-	log   *slog.Logger
-	token string
-	now   func() time.Time // the clock; tests replace it
+	monitor serviceMonitor
+	store   *Store
+	games   Games
+	log     *slog.Logger
+	token   string
+	now     func() time.Time // the clock; tests replace it
 
 	sess *discordgo.Session // set once in Run, before any handler runs
 
@@ -142,6 +143,7 @@ func (b *Bot) Run(ctx context.Context) {
 	wg.Go(func() { b.runPersona(ctx) })
 	wg.Go(func() { b.runPolls(ctx) })
 	wg.Go(func() { b.runStatus(ctx) })
+	wg.Go(func() { b.runWatches(ctx) })
 	<-ctx.Done()
 	wg.Wait()
 }

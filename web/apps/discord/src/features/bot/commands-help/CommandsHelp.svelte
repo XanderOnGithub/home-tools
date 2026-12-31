@@ -10,6 +10,7 @@
   let { features }: { features: Features } = $props()
 
   let commands = $derived([
+    { name: '/status', what: 'Check public service notices and game activity. Get a DM when an issue clears.', who: 'Anyone', on: true },
     { name: '/avatar', what: 'Open a profile or server avatar privately', who: 'Anyone', on: true },
     { name: '/teams', what: 'Pick 2–20 people and reshuffle two sides before sharing', who: 'Anyone', on: true },
     { name: 'Quote', what: 'Select Apps → Quote on a message to preview it with a source link', who: 'Anyone', on: true },

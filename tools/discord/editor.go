@@ -17,6 +17,9 @@ import (
 // Drafts live only in memory. Rotate the control ID after each successful
 // edit so a late modal or double click can't overwrite a newer preview.
 type draft struct {
+	service                string
+	eu                     bool
+	reports                []report
 	players                []string
 	channel, quote, source string
 	id, owner, kind        string
@@ -104,6 +107,9 @@ func (b *Bot) startPreview(d draft, r responder) error {
 	if err := r.later(true); err != nil {
 		return err
 	}
+	if d.kind == "status" {
+		b.loadServices(&d)
+	}
 	rep := b.preview(d)
 	if err := r.edit(rep); err != nil {
 		return err
@@ -137,6 +143,8 @@ func (d draft) games(action, label, slug string) discordgo.ActionsRow {
 
 func (d draft) ready() bool {
 	switch d.kind {
+	case "status":
+		return len(d.reports) > 0
 	case "Quote":
 		return d.quote != "" && d.source != ""
 	case "blob":
@@ -150,6 +158,9 @@ func (d draft) ready() bool {
 }
 
 func (b *Bot) result(d draft) reply {
+	if d.kind == "status" {
+		return d.serviceCard()
+	}
 	if d.kind == "Quote" || d.kind == "teams" {
 		return d.communityResult()
 	}
@@ -183,7 +194,9 @@ func (b *Bot) preview(d draft) reply {
 		return discordgo.Button{CustomID: d.control(action), Label: label, Style: style, Disabled: disabled}
 	}
 	var actions []discordgo.MessageComponent
-	if d.kind == "teams" {
+	if d.kind == "status" {
+		actions = b.statusControls(d, &rep)
+	} else if d.kind == "teams" {
 		rep.rows = []discordgo.ActionsRow{d.playerMenu()}
 		actions = []discordgo.MessageComponent{button("shuffle", "Reshuffle", discordgo.PrimaryButton, !d.ready())}
 	} else if d.kind == "blob" {
@@ -210,6 +223,9 @@ func (b *Bot) preview(d draft) reply {
 }
 
 func (d *draft) change(action string, values []string, fields map[string]string) string {
+	if d.kind == "status" {
+		return d.changeService(action, values)
+	}
 	if d.kind == "teams" {
 		return d.changeTeams(action, values)
 	}

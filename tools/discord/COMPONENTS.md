@@ -69,11 +69,53 @@ Rendering and hashing cost linear time in the displayed text.
 These three actions bypass household command history. Team and quote drafts
 use the same bounded, in-memory preview store. No server browser is exposed.
 
+## Public service status
+
+Use `/status` for a private overview or `/status game:valorant` to open
+one service. Select a row from the menu to see details and a related link.
+Switch regions, refresh, or share the exact snapshot in the original
+channel. No household games, addresses or usage records are involved.
+The bot's rotating presence remains a separate setting.
+
+| Entry | Scope and evidence |
+| --- | --- |
+| Epic Games | Public incident, component and maintenance summary |
+| Riot Client | Global Riot Client notices |
+| League of Legends, VALORANT | Publisher notices for NA1/NA or EUW1/EU |
+| Microsoft / Xbox, PlayStation | US by default, UK for Europe West. Microsoft coverage is Xbox only |
+| Nintendo | US network and maintenance notices |
+| Escape from Tarkov | Publisher component flags including matchmaking |
+| Steam | Connection directory response only |
+| CS2, Path of Exile 2, Overwatch | Concurrent Steam players only, excludes other launchers |
+| Deadlock | Recent matches in the community Deadlock API |
+| Minecraft | A fixed Java profile lookup, no Realms or Bedrock coverage |
+| Blizzard / Battle.net | Public sign-in configuration only. No authentication attempt |
+
+A green result means the source lists no active issue. Amber indicates a
+notice, which may affect only some players. Blue diamonds mark limited
+signals that cannot establish game health. Unknown means no usable data.
+The source URLs are fixed in `service_feeds.go`. These public feeds need
+no keys and may change. Check them from a development shell with
+
+```sh
+CHECK_GAME_FEEDS=1 go test -count=1 -run TestLiveServiceFeeds -v ./tools/discord
+```
+
+The first overview checks feeds concurrently. Each unique region and
+service shares a 60-second cache, including failures. Each response has
+a six-second deadline and a 2 MiB limit. The bot never follows redirects.
+Only active notices offer **DM when clear**. A watch runs for up to six
+hours, survives closing the preview and ends on restart. Reopen the same
+service and region to stop it. The bot checks watched feeds once a minute,
+sends one best-effort DM after a clear report and never alerts on missing
+data or player counts. DMs may be blocked by the recipient's settings.
+
 ## Live checks
 
 Use a separate test bot, test data and a private guild. Avoid production
 servers for power tests.
 
+- In a test guild, check /status in both regions, open a game, share a snapshot and test opt-in DM delivery.
 - Check both avatar links, an odd-sized team shuffle, a shared quote and
   the original message link. Confirm that no team selection sends a ping
   and an unverified account gets no server suggestions.

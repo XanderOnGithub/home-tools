@@ -161,6 +161,13 @@ func (b *Bot) act(r *interactionResponder, user, id string, values []string, fie
 		}
 		return r.replace(reply{content: "Shared in this conversation.", accent: success})
 	default:
+		if d.kind == "status" {
+			if action == "watch" || action == "unwatch" {
+				p, _ := lookupProvider(d.service)
+				b.monitor.watch(subscription{p.key(d.eu), user}, action, b.now())
+			}
+			b.loadServices(&d)
+		}
 		d.id = secure.Text()
 		if err := r.replace(b.preview(d)); err != nil {
 			return err

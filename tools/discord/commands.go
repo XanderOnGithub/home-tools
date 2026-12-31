@@ -68,6 +68,7 @@ func commands(f Features) []*discordgo.ApplicationCommand {
 		},
 	}
 	cmds = append(cmds,
+		serviceCommand(everywhere),
 		&discordgo.ApplicationCommand{Name: "avatar", Description: "View your avatar or another member’s avatar privately", Contexts: everywhere, Options: []*discordgo.ApplicationCommandOption{{Type: discordgo.ApplicationCommandOptionUser, Name: "member", Description: "Whose avatar to view"}}},
 		&discordgo.ApplicationCommand{Name: "teams", Description: "Pick players and shuffle two teams privately before sharing", Contexts: guildOnly},
 		&discordgo.ApplicationCommand{Name: "Quote", Type: discordgo.MessageApplicationCommand, Contexts: guildOnly},
@@ -517,7 +518,7 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 		return
 	}
 	r := &interactionResponder{s: s, i: i.Interaction}
-	if in.command == "avatar" || in.command == "Quote" || in.command == "teams" {
+	if in.command == "status" || in.command == "avatar" || in.command == "Quote" || in.command == "teams" {
 		if err := b.community(i.Interaction, in, r); err != nil {
 			b.log.Warn("discord community command failed", "command", in.command)
 		}

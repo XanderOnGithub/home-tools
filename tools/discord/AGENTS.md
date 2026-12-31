@@ -6,8 +6,8 @@ renamed. Read the root `AGENTS.md` first; this file is what's specific
 to the bot.
 
 ## What it does
-- `/avatar`, `/teams` and the Quote message action use Discord interaction
-  data only. No household usage entries for these actions. Keep autocomplete
+- `/status`, `/avatar`, `/teams` and the Quote message action use Discord interaction
+  data and, for /status, fixed public feeds. No household usage entries for these actions. Keep autocomplete
   verified-only and live game presence opt-in for new configurations.
 - `/sens`: mouse sensitivity between 17 games (+ DPI, cm/360°). Anyone.
 - `/start`, `/stop`, `/restart <server>`: verified people only; one at a time per server
@@ -75,6 +75,7 @@ ownership checks, and live tests.
 | `persona.go` | `PersonaFor(date, names)` and `rotate` (shuffled turns; across passes an item waits ≥ n/3 + 1 turns), both pure. Shares the blob's seeded generator. |
 | `poll.go` | Poll schedule (`nextPollSlot`, pure), question pick (`nextQuestion`, pure), the posting loop, "post now". |
 | `pollpacks.go` | Default poll packs (a fresh install starts with them). |
+| `service_*.go` | Public /status command, [coverage and live tests](COMPONENTS.md#public-service-status). No household game lookups. |
 | `status.go` | Hourly status: `pickStatus` + `gameStatus` (pure), the loop. |
 | `blob.go` | Go port of the frontend blob (shape + face); tested against the TypeScript's numbers. |
 | `raster.go` | Scanline polygon fill with anti-aliasing (edge table + active list). |
