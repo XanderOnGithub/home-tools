@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/bwmarrin/discordgo"
 )
@@ -40,9 +39,9 @@ func commands(f Features) []*discordgo.ApplicationCommand {
 		{
 			Name: "sens", Description: "Convert your mouse sensitivity from one game to another", Contexts: everywhere,
 			Options: []*discordgo.ApplicationCommandOption{
-				{Type: discordgo.ApplicationCommandOptionString, Name: "from_game", Description: "The game you're used to", Required: true, Choices: gamesChoices},
-				{Type: discordgo.ApplicationCommandOptionNumber, Name: "value", Description: "Your sensitivity there", Required: true, MinValue: &minSens},
-				{Type: discordgo.ApplicationCommandOptionString, Name: "to_game", Description: "The game to convert to", Required: true, Choices: gamesChoices},
+				{Type: discordgo.ApplicationCommandOptionString, Name: "from_game", Description: "The game you're used to", Choices: gamesChoices},
+				{Type: discordgo.ApplicationCommandOptionNumber, Name: "value", Description: "Your sensitivity there", MinValue: &minSens},
+				{Type: discordgo.ApplicationCommandOptionString, Name: "to_game", Description: "The game to convert to", Choices: gamesChoices},
 				{Type: discordgo.ApplicationCommandOptionInteger, Name: "from_dpi", Description: "Your mouse DPI now (optional)", MinValue: &minDPI, MaxValue: 64000},
 				{Type: discordgo.ApplicationCommandOptionInteger, Name: "to_dpi", Description: "Your mouse DPI in the new game, if it changes (optional)", MinValue: &minDPI, MaxValue: 64000},
 			},
@@ -76,8 +75,8 @@ func commands(f Features) []*discordgo.ApplicationCommand {
 		cmds = append(cmds, &discordgo.ApplicationCommand{
 			Name: "blob", Description: "Make a blob of your own: same name, same blob, every time", Contexts: everywhere,
 			Options: []*discordgo.ApplicationCommandOption{
-				{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "Its name: shapes the blob and its face", Required: true, MaxLength: maxNameLen},
-				{Type: discordgo.ApplicationCommandOptionString, Name: "color", Description: "Its color", Required: true, Choices: colors},
+				{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "Its name: shapes the blob and its face", MaxLength: maxNameLen},
+				{Type: discordgo.ApplicationCommandOptionString, Name: "color", Description: "Its color", Choices: colors},
 				{Type: discordgo.ApplicationCommandOptionBoolean, Name: "animated", Description: "A blinking GIF instead of a still PNG"},
 			},
 		})
@@ -125,7 +124,7 @@ type reply struct {
 	content                    string
 	title, detail, roster, alt string
 	accent                     int
-	menu                       *discordgo.SelectMenu
+	rows                       []discordgo.ActionsRow
 	file                       *attachment
 	private                    bool // only the person who asked sees it (ephemeral)
 }
@@ -151,11 +150,7 @@ func (b *Bot) handle(ctx context.Context, in invocation, r responder) error {
 	}
 	switch in.command {
 	case "sens":
-		rep := b.sens(in)
-		if !rep.private {
-			rep.menu = sensMenu(in, b.now())
-		}
-		return r.send(rep)
+		return b.openEditor(in, r)
 	case "start", "stop", "restart":
 		return b.power(ctx, in, r)
 	case "whitelist":
@@ -164,7 +159,7 @@ func (b *Bot) handle(ctx context.Context, in invocation, r responder) error {
 		if !b.store.Config().Features.Blob.Enabled { // switched off since Discord last synced
 			break
 		}
-		return r.send(b.blob(in))
+		return b.openEditor(in, r)
 	}
 	return r.send(reply{content: "I don't know that command (anymore).", private: true})
 }
@@ -199,22 +194,15 @@ const (
 	blobGIFPx = 256
 )
 
-// blob answers /blob with the blob for a name, as a file anyone can save.
-func (b *Bot) blob(in invocation) reply {
-	name := strings.TrimSpace(in.str("name"))
-	c := Color(in.str("color"))
-	if _, ok := colorHex[c]; !ok || name == "" || utf8.RuneCountInString(name) > maxNameLen {
-		return reply{private: true, content: fmt.Sprintf("Pick a color and a name of 1–%d characters.", maxNameLen)}
-	}
-	animated, _ := in.opts["animated"].(bool)
+func (b *Bot) drawBlob(name string, hex uint32, animated bool) reply {
 	var f attachment
 	var err error
 	if animated {
 		f.name, f.contentType = fileName(name)+".gif", "image/gif"
-		f.data, err = BlobGIF(name, c, blobGIFPx)
+		f.data, err = blobGIF(name, hex, blobGIFPx)
 	} else {
 		f.name, f.contentType = fileName(name)+".png", "image/png"
-		f.data, err = BlobPNG(name, c, blobPNGPx)
+		f.data, err = blobPNG(name, hex, blobPNGPx)
 	}
 	if err != nil {
 		b.log.Error("discord blob", "err", err)
@@ -223,7 +211,11 @@ func (b *Bot) blob(in invocation) reply {
 	if strings.IndexFunc(f.name, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
 		f.name = "blob" + f.name[strings.LastIndexByte(f.name, '.'):]
 	}
-	return reply{title: discordEscape(name), accent: int(colorHex[c]), alt: colorNames[c] + " blob named " + name, detail: colorNames[c] + " · " + f.name, file: &f}
+	format := "PNG · 512 × 512"
+	if animated {
+		format = "GIF · 256 × 256"
+	}
+	return reply{title: discordEscape(name), accent: int(hex), alt: fmt.Sprintf("Blob named %s in #%06X", name, hex), detail: fmt.Sprintf("#%06X · %s", hex, format), file: &f}
 }
 
 // fileName makes name safe as a file name: letters and digits kept,
@@ -491,6 +483,9 @@ func compareFold(a, b string) int { return strings.Compare(strings.ToLower(a), s
 // onInteraction is discordgo's entry point. discordgo runs each event
 // handler in its own goroutine, so a slow restart blocks nobody.
 func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	if i.Interaction == nil {
+		return
+	}
 	switch i.Type {
 	case discordgo.InteractionMessageComponent:
 		b.onSelect(s, i)

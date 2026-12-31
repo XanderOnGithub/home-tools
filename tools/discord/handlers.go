@@ -261,7 +261,12 @@ func pollProblem(err error) string {
 func (h *handlers) getBlob(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	name, c := strings.TrimSpace(q.Get("name")), Color(q.Get("color"))
-	if _, ok := colorHex[c]; !ok || name == "" || utf8.RuneCountInString(name) > maxNameLen {
+	hex, ok := colorHex[c]
+	if len(c) == 7 && c[0] == '#' {
+		value, err := strconv.ParseUint(string(c[1:]), 16, 24)
+		hex, ok = uint32(value), err == nil
+	}
+	if !ok || name == "" || utf8.RuneCountInString(name) > maxNameLen {
 		httpx.WriteError(w, http.StatusBadRequest, fmt.Sprintf("needs a color and a name of 1–%d characters", maxNameLen))
 		return
 	}
@@ -269,10 +274,10 @@ func (h *handlers) getBlob(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if q.Get("animated") == "1" {
 		w.Header().Set("Content-Type", "image/gif")
-		data, err = BlobGIF(name, c, blobGIFPx)
+		data, err = blobGIF(name, hex, blobGIFPx)
 	} else {
 		w.Header().Set("Content-Type", "image/png")
-		data, err = BlobPNG(name, c, blobPNGPx)
+		data, err = blobPNG(name, hex, blobPNGPx)
 	}
 	if err != nil {
 		httpx.ServerError(w, r, h.log, err)

@@ -1,30 +1,13 @@
 package discord
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/bwmarrin/discordgo"
 )
 
-// Only the original, public conversion inputs travel with the menu.
-// No mutable session, timers or writes to the shared message on selection.
-func sensMenu(in invocation, now time.Time) *discordgo.SelectMenu {
-	id := fmt.Sprintf("sens:%s:%d:%s:%g:%d:%d", in.userID, now.Add(15*time.Minute).Unix(), in.str("from_game"), in.num("value"), in.integer("from_dpi"), in.integer("to_dpi"))
-	if len(id) > 100 {
-		return nil
-	}
-	m := &discordgo.SelectMenu{CustomID: id, Placeholder: "Compare another game privately", MaxValues: 1}
-	for _, game := range sensGames {
-		if game.Slug != in.str("to_game") {
-			m.Options = append(m.Options, discordgo.SelectMenuOption{Label: game.Name, Value: game.Slug})
-		}
-	}
-	return m
-}
-
+// Legacy comparison menus on earlier public cards expire after 15 minutes.
 func (b *Bot) compareSens(user, id string, values []string) reply {
 	expired := reply{private: true, content: "This comparison is unavailable. Run `/sens` for a new one."}
 	parts := strings.Split(id, ":")
@@ -55,6 +38,10 @@ func (b *Bot) onSelect(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		return
 	}
 	data := i.MessageComponentData()
+	if strings.HasPrefix(data.CustomID, "edit:") {
+		b.onEditorAction(s, i.Interaction, u.ID, data.CustomID, data.Values, nil)
+		return
+	}
 	rep := b.compareSens(u.ID, data.CustomID, data.Values)
 	r := interactionResponder{s: s, i: i.Interaction}
 	if err := r.send(rep); err != nil {

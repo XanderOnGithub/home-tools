@@ -60,7 +60,7 @@ func TestCardWire(t *testing.T) {
 		t.Fatal("incomplete export")
 	}
 	check(r.edit(list))
-	check(r.send(b.blob(invocation{opts: map[string]any{"name": "Jim", "color": "blue"}})))
+	check(r.send(b.drawBlob("Jim", colorHex[ColorBlue], false)))
 	board := StatusBoard{ServerID: "mc", ChannelID: channel}
 	card := reply{title: "Minecraft", content: "Running", roster: "Steve"}
 	check(b.putBoard(board, card))
@@ -109,9 +109,9 @@ func TestSensSelect(t *testing.T) {
 	b, _ := newTestBot(t)
 	now := time.Unix(1800000000, 0)
 	b.now = func() time.Time { return now }
-	rep := run(b, invocation{command: "sens", userID: alice, opts: map[string]any{"from_game": "overwatch2", "to_game": "cs2", "value": 5.0, "from_dpi": int64(800), "to_dpi": int64(1600)}}).sent[0]
-	m := rep.menu
-	if m == nil || len(m.CustomID) > 100 || len(m.Options) != len(sensGames)-1 || len(m.Options) > 25 {
+	rep := run(b, invocation{command: "sens", userID: alice, opts: map[string]any{"from_game": "overwatch2", "to_game": "cs2", "value": 5.0, "from_dpi": int64(800), "to_dpi": int64(1600)}}).edited[0]
+	m := rep.rows[1].Components[0].(discordgo.SelectMenu)
+	if len(m.CustomID) > 100 || len(m.Options) != len(sensGames) || len(m.Options) > 25 {
 		t.Fatal(m)
 	}
 	raw, err := json.Marshal(rep.message())
@@ -122,8 +122,10 @@ func TestSensSelect(t *testing.T) {
 	if err := json.Unmarshal(raw, &msg); err != nil {
 		t.Fatal(err)
 	}
-	pick := func(user string) reply { return b.compareSens(user, m.CustomID, []string{"valorant"}) }
-	if v := pick(alice); !v.private || !strings.Contains(v.content, "0.236") || v.menu != nil {
+	pick := func(user string) reply {
+		return b.compareSens(user, "sens:"+alice+":1800000900:overwatch2:5:800:1600", []string{"valorant"})
+	}
+	if v := pick(alice); !v.private || !strings.Contains(v.content, "0.236") || len(v.rows) > 0 {
 		t.Fatal(v)
 	}
 	if v := pick(bob); !v.private || v.title != "" {

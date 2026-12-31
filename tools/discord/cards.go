@@ -51,7 +51,7 @@ func clip(s string, n int) string {
 
 func (rep reply) card() discordgo.Container {
 	accent := rep.accent
-	if accent == 0 {
+	if accent == 0 && rep.alt == "" {
 		accent = neutral
 	}
 	var parts []discordgo.MessageComponent
@@ -77,8 +77,8 @@ func (rep reply) card() discordgo.Container {
 		parts = append(parts, discordgo.Separator{})
 		text("-# " + clip(rep.detail, 280))
 	}
-	if rep.menu != nil {
-		parts = append(parts, discordgo.ActionsRow{Components: []discordgo.MessageComponent{rep.menu}})
+	for _, row := range rep.rows {
+		parts = append(parts, row)
 	}
 	return discordgo.Container{AccentColor: &accent, Components: parts}
 }
@@ -109,15 +109,19 @@ func (r *interactionResponder) write(rep reply, edit bool) error {
 			Data cardMessage                       `json:"data"`
 		}{discordgo.InteractionResponseChannelMessageWithSource, msg}
 	}
-	if f := rep.file; f != nil {
+	return r.post(method, url, payload, rep.file)
+}
+
+func (r *interactionResponder) post(method, url string, payload any, f *attachment, options ...discordgo.RequestOption) error {
+	if f != nil {
 		kind, body, err := discordgo.MultipartBodyWithJSON(payload, []*discordgo.File{{Name: f.name, ContentType: f.contentType, Reader: bytes.NewReader(f.data)}})
 		if err != nil {
 			return err
 		}
-		_, err = r.s.RequestRaw(method, url, kind, body, url, 0)
+		_, err = r.s.RequestRaw(method, url, kind, body, url, 0, options...)
 		return err
 	}
-	_, err := r.s.RequestWithBucketID(method, url, payload, url)
+	_, err := r.s.RequestWithBucketID(method, url, payload, url, options...)
 	return err
 }
 

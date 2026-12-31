@@ -124,8 +124,8 @@ trusted home network).
 | --- | --- | --- |
 | `/start` `/stop` `/restart` | Verified people | Starts, stops (saving the world first) or restarts a game server. One action per server every 2 minutes, shared by the three |
 | `/whitelist add\|remove\|list` | Verified people | The Minecraft whitelist, or Valheim's permitted list (by SteamID64) |
-| `/sens` | Anyone | Converts mouse sensitivity between 17 games |
-| `/blob` | Anyone (when on) | Makes a blob picture or blinking GIF in a profile color |
+| `/sens` | Anyone | Compare 17 games and DPI settings privately, then share a conversion |
+| `/blob` | Anyone (when on) | Preview a custom-color PNG or animated GIF, then share or cancel |
 
 Someone unverified who tries a verified command shows up under **People →
 Asked for access**; tap Verify. People can also be found by name and picture.

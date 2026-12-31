@@ -202,8 +202,8 @@ func TestWhitelist(t *testing.T) {
 func TestSensCommand(t *testing.T) {
 	b, _ := newTestBot(t)
 	r := run(b, invocation{command: "sens", opts: map[string]any{"from_game": "overwatch2", "value": 5.0, "to_game": "valorant", "from_dpi": int64(800), "to_dpi": int64(1600)}})
-	e := r.sent[0]
-	if !strings.Contains(e.content, "`0.236`") || !strings.Contains(e.detail, "800 → 1600 DPI") || e.menu == nil || r.sent[0].private {
+	e := r.edited[0]
+	if !strings.Contains(e.content, "`0.236`") || !strings.Contains(e.detail, "800 → 1600 DPI") || len(e.rows) != 4 || !r.private || !r.deferred {
 		t.Fatalf("sens = %+v", r.sent)
 	}
 	r = run(b, invocation{command: "sens", opts: map[string]any{"from_game": "doom", "value": 5.0, "to_game": "valorant"}})

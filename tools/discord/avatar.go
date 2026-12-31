@@ -145,9 +145,19 @@ func (f figure) draw(p pose, px int) (body, eyes *mask) {
 
 // palette: transparent, then the body color blending into the eye color
 // in eyeLevels steps (anti-aliased eye edges).
-func avatarPalette(c Color) color.Palette {
+// Very dark custom colors need light eyes. The original four shades
+// retain the dashboard palette.
+func blobColors(hex uint32) (color.RGBA, color.RGBA) {
+	skin := rgb(hex)
+	if 299*int(skin.R)+587*int(skin.G)+114*int(skin.B) < 96000 {
+		return skin, rgb(0xfffaf0)
+	}
+	return skin, rgb(eyeHex)
+}
+
+func avatarPalette(hex uint32) color.Palette {
 	pal := color.Palette{color.RGBA{}}
-	skin, eye := rgb(colorHex[c]), rgb(eyeHex)
+	skin, eye := blobColors(hex)
 	for i := range eyeLevels {
 		t := float64(i) / (eyeLevels - 1)
 		pal = append(pal, color.RGBA{lerp8(skin.R, eye.R, t), lerp8(skin.G, eye.G, t), lerp8(skin.B, eye.B, t), 255})
@@ -167,8 +177,12 @@ func AvatarPNG(p Persona) ([]byte, error) { return BlobPNG(p.Name, p.Color, avat
 // shrinks the image, which smooths it); the eyes, drawn on the body, are
 // fully anti-aliased.
 func BlobGIF(name string, c Color, px int) ([]byte, error) {
+	return blobGIF(name, colorHex[c], px)
+}
+
+func blobGIF(name string, hex uint32, px int) ([]byte, error) {
 	f := newFigure(name)
-	pal := avatarPalette(c)
+	pal := avatarPalette(hex)
 	anim := &gif.GIF{LoopCount: 0} // 0 = forever
 	for _, fr := range frames() {
 		body, eyes := f.draw(fr.p, px)
@@ -196,8 +210,12 @@ func BlobGIF(name string, c Color, px int) ([]byte, error) {
 // BlobPNG renders the blob for name at rest, px × px, on a transparent
 // background, fully anti-aliased (PNG has real alpha).
 func BlobPNG(name string, c Color, px int) ([]byte, error) {
+	return blobPNG(name, colorHex[c], px)
+}
+
+func blobPNG(name string, hex uint32, px int) ([]byte, error) {
 	body, eyes := newFigure(name).draw(rest, px)
-	skin, eye := rgb(colorHex[c]), rgb(eyeHex)
+	skin, eye := blobColors(hex)
 	img := image.NewNRGBA(image.Rect(0, 0, px, px))
 	for y := range px {
 		for x := range px {

@@ -196,9 +196,9 @@ func TestBlobCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := run(b, blob)
-	f := r.sent[0].file
-	if f == nil || f.name != "jim.png" || r.sent[0].private {
-		t.Fatalf("blob = %+v", r.sent[0])
+	f := r.edited[0].file
+	if f == nil || f.name != "jim.png" || !r.private || !r.deferred {
+		t.Fatalf("blob = %+v", r.edited[0])
 	}
 	img, err := png.Decode(bytes.NewReader(f.data))
 	if err != nil || img.Bounds().Dx() != blobPNGPx {
@@ -209,8 +209,8 @@ func TestBlobCommand(t *testing.T) {
 	}
 
 	blob.opts["animated"] = true
-	if r := run(b, blob); r.sent[0].file == nil || r.sent[0].file.contentType != "image/gif" {
-		t.Errorf("animated = %+v", r.sent[0])
+	if r := run(b, blob); r.edited[0].file == nil || r.edited[0].file.contentType != "image/gif" {
+		t.Errorf("animated = %+v", r.edited[0])
 	}
 	blob.opts["color"] = "pink"
 	if r := run(b, blob); !r.sent[0].private {

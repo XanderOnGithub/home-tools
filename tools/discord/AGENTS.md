@@ -40,8 +40,8 @@ to the bot.
   key = question + answers joined by `\x1f` (same question with other
   answers = another poll; editing one makes it new). A config from
   before packs gets the defaults plus its old list as "My questions".
-- **`/blob name color [animated]`:** anyone; PNG 512 px (transparent,
-  with margin) or the blinking GIF 256 px. The page has a maker.
+- **`/blob [name] [color] [animated]`** opens a private editor for anyone. Share posts the PNG 512 px (transparent,
+  with margin) or the blinking GIF 256 px. The page has a maker with the same RGB rendering.
 - **Status:** the bot's custom status, a new phrase every local hour
   (`rotate` keyed by the hour), `{name}` = the day's name. With
   `live_games`, an hour when someone's playing may say "Watching Steve
@@ -54,6 +54,10 @@ to the bot.
   and wakes on `Changed`; its settings component (with a `ToggleSwitch`)
   as an entry in `feature-list` + a branch in `features-page`.
 
+Both /sens and /blob accept optional prefills. Drafts expire after 15 minutes
+or on restart. See [message design](COMPONENTS.md) for the modal adapter,
+ownership checks, and live tests.
+
 ## Where things are
 | File | What |
 |---|---|
@@ -62,7 +66,7 @@ to the bot.
 | `bot.go` | Gateway connection (guilds intent only), command registration, persona loop, caches (games list, avatars), cooldowns, `View` for the page. |
 | `commands.go` | Slash command definitions; handlers on plain values (`invocation` → `responder`), so they're tested without Discord; autocomplete. |
 | `boards.go` | Status board sync: one games request per tick, edit only when a card's hash changed. |
-| `cards.go`, `select.go` | [V2 cards, disclosure, private comparisons and live checks](COMPONENTS.md). |
+| `cards.go`, `editor.go`, `editor_api.go`, `select.go` | [V2 cards, disclosure, private comparisons and live checks](COMPONENTS.md). |
 | `games.go` | Client for the games HTTP API (`Games` interface; fakes in tests). |
 | `sens.go` | The conversion table (from Starport-Assistant) and math. |
 | `persona.go` | `PersonaFor(date, names)` and `rotate` (shuffled turns; across passes an item waits ≥ n/3 + 1 turns), both pure. Shares the blob's seeded generator. |

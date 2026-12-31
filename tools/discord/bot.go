@@ -31,6 +31,7 @@ type Bot struct {
 	mu   sync.RWMutex
 	conn connState
 
+	editors   editorStore
 	servers   serverCache
 	cooldowns cooldowns
 	avatars   avatarCache
@@ -116,6 +117,7 @@ func (b *Bot) Run(ctx context.Context) {
 	})
 	s.AddHandler(b.onResumed)
 	s.AddHandler(b.onInteraction)
+	s.AddHandler(b.onEditorModal)
 	b.sess = s
 
 	// The first connect can fail (network down at boot): retry with a
