@@ -61,6 +61,7 @@ func NewBot(token string, store *Store, games Games, log *slog.Logger) *Bot {
 	b := &Bot{
 		store: store, games: games, log: log, token: token, now: time.Now,
 		applied:     make(map[string]Persona),
+		servers:     serverCache{gate: make(chan struct{}, 1)},
 		boardsWake:  make(chan struct{}, 1),
 		personaWake: make(chan struct{}, 1),
 		pollWake:    make(chan struct{}, 1),
@@ -339,7 +340,7 @@ func (c *avatarCache) get(p Persona) (gifData, pngData []byte, err error) {
 // serverCache keeps the games list briefly: autocomplete asks on every
 // keystroke and must answer within Discord's 3 s.
 type serverCache struct {
-	mu   sync.Mutex
+	gate chan struct{}
 	list []GameServer
 	at   time.Time
 }
@@ -348,8 +349,13 @@ type serverCache struct {
 // lock is held during the fetch, so concurrent callers share one request.
 func (b *Bot) gameServers(ctx context.Context, maxAge time.Duration) ([]GameServer, error) {
 	c := &b.servers
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	// An autocomplete must be able to stop waiting behind a slow board fetch.
+	select {
+	case c.gate <- struct{}{}:
+		defer func() { <-c.gate }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	if c.list != nil && b.now().Sub(c.at) < maxAge {
 		return c.list, nil
 	}
@@ -386,6 +392,16 @@ func (c *cooldowns) begin(id string, now time.Time) (wait time.Duration, ok bool
 	}
 	c.last[id] = now
 	return 0, true
+}
+
+// A failed Discord acknowledgement means Power was never called. Don't
+// charge for it, and don't release a newer request's cooldown either.
+func (c *cooldowns) abandon(id string, claimed time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.last[id] == claimed {
+		delete(c.last, id)
+	}
 }
 
 // BotView is the connection and persona, for the settings page.

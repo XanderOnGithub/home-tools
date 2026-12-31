@@ -81,7 +81,11 @@ func (r *fakeResponder) edit(rep reply) error { r.edited = append(r.edited, rep)
 // last is the final text the person sees.
 func (r *fakeResponder) last() string {
 	if n := len(r.edited); n > 0 {
-		return r.edited[n-1].content
+		rep := r.edited[n-1]
+		if rep.detail != "" {
+			return rep.content + "\n" + rep.detail
+		}
+		return rep.content
 	}
 	if n := len(r.sent); n > 0 {
 		return r.sent[n-1].content
@@ -133,7 +137,7 @@ func TestRestart(t *testing.T) {
 
 	// Verified: announced publicly, then edited with the result.
 	r = restart(alice, "Minecraft") // by name works too
-	if len(r.sent) != 1 || r.sent[0].private || !strings.Contains(r.last(), "✅") {
+	if len(r.sent) != 1 || r.sent[0].private || !strings.Contains(r.last(), "Restarted.") {
 		t.Errorf("verified restart: sent %+v, edited %+v", r.sent, r.edited)
 	}
 	// Right after: cooldown, whoever asks.
@@ -141,7 +145,7 @@ func TestRestart(t *testing.T) {
 		t.Errorf("cooldown: %q", r.last())
 	}
 	// Another server isn't affected.
-	if r = restart(alice, "valheim"); !strings.Contains(r.last(), "✅") {
+	if r = restart(alice, "valheim"); !strings.Contains(r.last(), "Restarted.") {
 		t.Errorf("other server: %q", r.last())
 	}
 	// After the cooldown, it works again; the games tool's 409 is passed on.
@@ -198,8 +202,8 @@ func TestWhitelist(t *testing.T) {
 func TestSensCommand(t *testing.T) {
 	b, _ := newTestBot(t)
 	r := run(b, invocation{command: "sens", opts: map[string]any{"from_game": "overwatch2", "value": 5.0, "to_game": "valorant", "from_dpi": int64(800), "to_dpi": int64(1600)}})
-	e := r.sent[0].embed
-	if e == nil || e.Fields[1].Value != "`0.236`" || e.Footer == nil || r.sent[0].private {
+	e := r.sent[0]
+	if !strings.Contains(e.content, "`0.236`") || !strings.Contains(e.detail, "800 → 1600 DPI") || e.menu == nil || r.sent[0].private {
 		t.Fatalf("sens = %+v", r.sent)
 	}
 	r = run(b, invocation{command: "sens", opts: map[string]any{"from_game": "doom", "value": 5.0, "to_game": "valorant"}})
@@ -219,7 +223,7 @@ func TestComplete(t *testing.T) {
 	}
 }
 
-func TestBoardEmbed(t *testing.T) {
+func TestBoardCard(t *testing.T) {
 	running := GameServer{ID: "mc", Name: "Minecraft"}
 	running.State = &struct {
 		Running   bool      `json:"running"`
@@ -232,26 +236,26 @@ func TestBoardEmbed(t *testing.T) {
 		Names  []string `json:"names"`
 	}{2, 20, []string{"Steve", "__init__"}}
 
-	e := boardEmbed("mc", running, true, nil)
-	if e.Color != boardGreen || !strings.Contains(e.Description, "<t:1791500000:R>") || e.Fields[0].Value != "2 of 20 online\nSteve, \\_\\_init\\_\\_" {
-		t.Errorf("running = %+v %+v", e, e.Fields[0])
+	e := boardCard("mc", running, true, nil)
+	if e.accent != success || !strings.Contains(e.content, "<t:1791500000:R>") || !strings.Contains(e.content, "2 of 20 online") || e.roster != "Steve, \\_\\_init\\_\\_" {
+		t.Errorf("running = %+v", e)
 	}
 	busy := running
 	busy.Busy = "restart"
-	if e := boardEmbed("mc", busy, true, nil); e.Color != boardAmber || !strings.Contains(e.Description, "Restarting") {
+	if e := boardCard("mc", busy, true, nil); e.accent != pending || !strings.Contains(e.content, "Restarting") {
 		t.Errorf("busy = %+v", e)
 	}
-	if e := boardEmbed("mc", GameServer{}, false, nil); e.Color != boardRed || e.Title != "mc" {
+	if e := boardCard("mc", GameServer{}, false, nil); e.accent != failure || e.title != "mc" {
 		t.Errorf("missing = %+v", e)
 	}
-	if e := boardEmbed("mc", GameServer{}, false, errors.New("down")); !strings.Contains(e.Description, "can't reach") {
+	if e := boardCard("mc", GameServer{}, false, errors.New("down")); !strings.Contains(e.content, "can't reach") {
 		t.Errorf("games down = %+v", e)
 	}
 	// Same content → same hash; any change → a new one (that's what triggers an edit).
-	if first, again := hashEmbed(boardEmbed("mc", running, true, nil)), hashEmbed(boardEmbed("mc", running, true, nil)); first != again {
+	if first, again := hashCard(boardCard("mc", running, true, nil)), hashCard(boardCard("mc", running, true, nil)); first != again {
 		t.Error("hash isn't stable")
 	}
-	if hashEmbed(boardEmbed("mc", running, true, nil)) == hashEmbed(boardEmbed("mc", busy, true, nil)) {
+	if hashCard(boardCard("mc", running, true, nil)) == hashCard(boardCard("mc", busy, true, nil)) {
 		t.Error("hash didn't change with the content")
 	}
 }
@@ -496,7 +500,7 @@ func TestStartStop(t *testing.T) {
 	if r := do("stop", bob, "valheim"); !strings.Contains(r.last(), "Only verified") {
 		t.Errorf("unverified stop: %q", r.last())
 	}
-	if r := do("stop", alice, "valheim"); r.sent[0].private || !strings.Contains(r.last(), "✅ **Valheim** stopped") {
+	if r := do("stop", alice, "valheim"); r.sent[0].private || !strings.HasPrefix(r.last(), "Stopped.") || r.edited[0].title != "Valheim" {
 		t.Errorf("stop: sent %+v, edited %+v", r.sent, r.edited)
 	}
 	// One cooldown for start, stop and restart.
@@ -504,7 +508,7 @@ func TestStartStop(t *testing.T) {
 		t.Errorf("start right after stop: %q", r.last())
 	}
 	now = now.Add(restartCooldown)
-	if r := do("start", alice, "valheim"); !strings.Contains(r.last(), "✅ **Valheim** started") {
+	if r := do("start", alice, "valheim"); !strings.HasPrefix(r.last(), "Started.") || r.edited[0].title != "Valheim" {
 		t.Errorf("start: %q", r.last())
 	}
 	if got := strings.Join(g.restarts, ","); got != "stop valheim,start valheim" {

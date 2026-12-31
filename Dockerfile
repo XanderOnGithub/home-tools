@@ -23,6 +23,21 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
+# Optional local release checks. BuildKit skips these targets for the
+# runtime image. Keep the race detector on the builder's native architecture.
+FROM web AS webcheck
+RUN pnpm check && touch /web-ok
+
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS checks
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN make check
+COPY --from=webcheck /web-ok /web-ok
+ARG SCAN_DATE
+RUN echo "Checking advisories for $SCAN_DATE" && go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+
 # 2. Go binaries (static, so the runtime image needs no libc)
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go
 ARG TARGETOS TARGETARCH

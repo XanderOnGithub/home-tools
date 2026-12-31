@@ -61,7 +61,8 @@ to the bot.
 | `store.go` | `config.json` (people edit) + `state.json` (bot writes: board message IDs, access requests ≤ 20). Verified IDs in a set (O(1) per command). |
 | `bot.go` | Gateway connection (guilds intent only), command registration, persona loop, caches (games list, avatars), cooldowns, `View` for the page. |
 | `commands.go` | Slash command definitions; handlers on plain values (`invocation` → `responder`), so they're tested without Discord; autocomplete. |
-| `boards.go` | Status board sync: one games request per tick, edit only when an embed's hash changed. |
+| `boards.go` | Status board sync: one games request per tick, edit only when a card's hash changed. |
+| `cards.go`, `select.go` | [V2 cards, disclosure, private comparisons and live checks](COMPONENTS.md). |
 | `games.go` | Client for the games HTTP API (`Games` interface; fakes in tests). |
 | `sens.go` | The conversion table (from Starport-Assistant) and math. |
 | `persona.go` | `PersonaFor(date, names)` and `rotate` (shuffled turns; across passes an item waits ≥ n/3 + 1 turns), both pure. Shares the blob's seeded generator. |
