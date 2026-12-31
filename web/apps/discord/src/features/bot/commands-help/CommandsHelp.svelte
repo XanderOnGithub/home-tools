@@ -10,12 +10,16 @@
   let { features }: { features: Features } = $props()
 
   let commands = $derived([
-    { name: '/sens', what: 'Converts a mouse sensitivity between 17 games', who: 'Anyone', on: true },
+    { name: '/status', what: 'Check public service notices and game activity. Get a DM when an issue clears.', who: 'Anyone', on: true },
+    { name: '/avatar', what: 'Open a profile or server avatar privately', who: 'Anyone', on: true },
+    { name: '/teams', what: 'Pick 2–20 people and reshuffle two sides before sharing', who: 'Anyone', on: true },
+    { name: 'Quote', what: 'Select Apps → Quote on a message to preview it with a source link', who: 'Anyone', on: true },
+    { name: '/sens', what: 'Pick two games, preview your sensitivity privately and share the result', who: 'Anyone', on: true },
     { name: '/start', what: 'Starts a game server', who: 'Verified', on: true },
     { name: '/stop', what: 'Stops a game server (it saves first)', who: 'Verified', on: true },
-    { name: '/restart', what: 'Restarts a game server; one of these per server every 2 minutes', who: 'Verified', on: true },
-    { name: '/whitelist', what: 'Adds, removes or lists players on a server', who: 'Verified', on: true },
-    { name: '/blob', what: 'Makes a blob from a name and a color', who: 'Anyone', on: features.blob.enabled },
+    { name: '/restart', what: 'Restart a server. All three power commands share a 2-minute cooldown per server', who: 'Verified', on: true },
+    { name: '/whitelist', what: 'Add or remove players publicly, or view the list privately', who: 'Verified', on: true },
+    { name: '/blob', what: 'Pick a color, preview a still or animated blob and share it when ready', who: 'Anyone', on: features.blob.enabled },
   ])
 </script>
 

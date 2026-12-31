@@ -88,7 +88,7 @@ func TestHourNumber(t *testing.T) {
 
 func TestStatusDefaultsAndRules(t *testing.T) {
 	c := DefaultConfig()
-	if s := c.Features.Status; s.Enabled || !s.LiveGames || len(s.Phrases) != len(DefaultPhrases) {
+	if s := c.Features.Status; s.Enabled || s.LiveGames || len(s.Phrases) != len(DefaultPhrases) {
 		t.Errorf("defaults = %+v", s)
 	}
 	for _, p := range DefaultPhrases {

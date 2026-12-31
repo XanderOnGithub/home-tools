@@ -229,10 +229,9 @@ func (c *Config) fillDefaults() {
 		}
 	}
 	// No phrase list at all = never set up: start with the defaults and
-	// game news on. (An emptied list is [] and stays empty.)
+	// leave household activity opt-in. (An emptied list is [] and stays empty.)
 	if s := &c.Features.Status; s.Phrases == nil {
 		s.Phrases = append([]string(nil), DefaultPhrases...)
-		s.LiveGames = true
 	}
 }
 

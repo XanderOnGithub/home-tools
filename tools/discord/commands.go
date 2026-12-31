@@ -1,7 +1,6 @@
 package discord
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/bwmarrin/discordgo"
 )
@@ -41,9 +39,9 @@ func commands(f Features) []*discordgo.ApplicationCommand {
 		{
 			Name: "sens", Description: "Convert your mouse sensitivity from one game to another", Contexts: everywhere,
 			Options: []*discordgo.ApplicationCommandOption{
-				{Type: discordgo.ApplicationCommandOptionString, Name: "from_game", Description: "The game you're used to", Required: true, Choices: gamesChoices},
-				{Type: discordgo.ApplicationCommandOptionNumber, Name: "value", Description: "Your sensitivity there", Required: true, MinValue: &minSens},
-				{Type: discordgo.ApplicationCommandOptionString, Name: "to_game", Description: "The game to convert to", Required: true, Choices: gamesChoices},
+				{Type: discordgo.ApplicationCommandOptionString, Name: "from_game", Description: "The game you're used to", Choices: gamesChoices},
+				{Type: discordgo.ApplicationCommandOptionNumber, Name: "value", Description: "Your sensitivity there", MinValue: &minSens},
+				{Type: discordgo.ApplicationCommandOptionString, Name: "to_game", Description: "The game to convert to", Choices: gamesChoices},
 				{Type: discordgo.ApplicationCommandOptionInteger, Name: "from_dpi", Description: "Your mouse DPI now (optional)", MinValue: &minDPI, MaxValue: 64000},
 				{Type: discordgo.ApplicationCommandOptionInteger, Name: "to_dpi", Description: "Your mouse DPI in the new game, if it changes (optional)", MinValue: &minDPI, MaxValue: 64000},
 			},
@@ -69,6 +67,12 @@ func commands(f Features) []*discordgo.ApplicationCommand {
 			},
 		},
 	}
+	cmds = append(cmds,
+		serviceCommand(everywhere),
+		&discordgo.ApplicationCommand{Name: "avatar", Description: "View your avatar or another member’s avatar privately", Contexts: everywhere, Options: []*discordgo.ApplicationCommandOption{{Type: discordgo.ApplicationCommandOptionUser, Name: "member", Description: "Whose avatar to view"}}},
+		&discordgo.ApplicationCommand{Name: "teams", Description: "Pick players and shuffle two teams privately before sharing", Contexts: guildOnly},
+		&discordgo.ApplicationCommand{Name: "Quote", Type: discordgo.MessageApplicationCommand, Contexts: guildOnly},
+	)
 	if f.Blob.Enabled {
 		colors := make([]*discordgo.ApplicationCommandOptionChoice, len(AllColors))
 		for i, c := range AllColors {
@@ -77,8 +81,8 @@ func commands(f Features) []*discordgo.ApplicationCommand {
 		cmds = append(cmds, &discordgo.ApplicationCommand{
 			Name: "blob", Description: "Make a blob of your own: same name, same blob, every time", Contexts: everywhere,
 			Options: []*discordgo.ApplicationCommandOption{
-				{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "Its name: shapes the blob and its face", Required: true, MaxLength: maxNameLen},
-				{Type: discordgo.ApplicationCommandOptionString, Name: "color", Description: "Its color", Required: true, Choices: colors},
+				{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "Its name: shapes the blob and its face", MaxLength: maxNameLen},
+				{Type: discordgo.ApplicationCommandOptionString, Name: "color", Description: "Its color", Choices: colors},
 				{Type: discordgo.ApplicationCommandOptionBoolean, Name: "animated", Description: "A blinking GIF instead of a still PNG"},
 			},
 		})
@@ -123,10 +127,13 @@ func (in invocation) integer(name string) int { i, _ := in.opts[name].(int64); r
 
 // reply is a message the bot answers with.
 type reply struct {
-	content string
-	embed   *discordgo.MessageEmbed
-	file    *attachment
-	private bool // only the person who asked sees it (ephemeral)
+	image                      string
+	content                    string
+	title, detail, roster, alt string
+	accent                     int
+	rows                       []discordgo.ActionsRow
+	file                       *attachment
+	private                    bool // only the person who asked sees it (ephemeral)
 }
 
 // attachment is a file sent with a reply.
@@ -150,7 +157,7 @@ func (b *Bot) handle(ctx context.Context, in invocation, r responder) error {
 	}
 	switch in.command {
 	case "sens":
-		return r.send(b.sens(in))
+		return b.openEditor(in, r)
 	case "start", "stop", "restart":
 		return b.power(ctx, in, r)
 	case "whitelist":
@@ -159,7 +166,7 @@ func (b *Bot) handle(ctx context.Context, in invocation, r responder) error {
 		if !b.store.Config().Features.Blob.Enabled { // switched off since Discord last synced
 			break
 		}
-		return r.send(b.blob(in))
+		return b.openEditor(in, r)
 	}
 	return r.send(reply{content: "I don't know that command (anymore).", private: true})
 }
@@ -170,22 +177,21 @@ func (b *Bot) sens(in invocation) reply {
 	if err != nil {
 		return reply{content: "Can't convert that: " + err.Error() + ".", private: true}
 	}
-	e := &discordgo.MessageEmbed{
-		Title:       "Sensitivity",
-		Color:       int(colorHex[b.Persona().Color]),
-		Description: fmt.Sprintf("**%s** → **%s**", res.From.Name, res.To.Name),
-		Fields: []*discordgo.MessageEmbedField{
-			{Name: res.From.Name, Value: fmt.Sprintf("`%s`", trimFloat(in.num("value"), 4)), Inline: true},
-			{Name: res.To.Name, Value: fmt.Sprintf("`%s`", trimFloat(res.Sens, 3)), Inline: true},
-		},
+	dpi, to := in.integer("from_dpi"), in.integer("to_dpi")
+	rep := reply{
+		title:   res.To.Name + " sensitivity",
+		accent:  int(colorHex[b.Persona().Color]),
+		content: fmt.Sprintf("**`%s`**", trimFloat(res.Sens, 3)),
+		detail:  fmt.Sprintf("From %s · %s", res.From.Name, trimFloat(in.num("value"), 4)),
 	}
-	if dpi, to := in.integer("from_dpi"), in.integer("to_dpi"); dpi > 0 && to > 0 && dpi != to {
-		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "DPI", Value: fmt.Sprintf("%d → %d", dpi, to), Inline: true})
+	if dpi > 0 {
+		rep.detail += fmt.Sprintf(" · %d", dpi)
+		if to > 0 && dpi != to {
+			rep.detail += fmt.Sprintf(" → %d", to)
+		}
+		rep.detail += fmt.Sprintf(" DPI · %.1f cm/360°", res.CM360)
 	}
-	if res.CM360 > 0 {
-		e.Footer = &discordgo.MessageEmbedFooter{Text: fmt.Sprintf("%.1f cm for a full turn (360°)", res.CM360)}
-	}
-	return reply{embed: e}
+	return rep
 }
 
 // Sizes for /blob: a PNG big enough for a profile picture; the GIF
@@ -195,28 +201,28 @@ const (
 	blobGIFPx = 256
 )
 
-// blob answers /blob with the blob for a name, as a file anyone can save.
-func (b *Bot) blob(in invocation) reply {
-	name := strings.TrimSpace(in.str("name"))
-	c := Color(in.str("color"))
-	if _, ok := colorHex[c]; !ok || name == "" || utf8.RuneCountInString(name) > maxNameLen {
-		return reply{private: true, content: fmt.Sprintf("Pick a color and a name of 1–%d characters.", maxNameLen)}
-	}
-	animated, _ := in.opts["animated"].(bool)
+func (b *Bot) drawBlob(name string, hex uint32, animated bool) reply {
 	var f attachment
 	var err error
 	if animated {
 		f.name, f.contentType = fileName(name)+".gif", "image/gif"
-		f.data, err = BlobGIF(name, c, blobGIFPx)
+		f.data, err = blobGIF(name, hex, blobGIFPx)
 	} else {
 		f.name, f.contentType = fileName(name)+".png", "image/png"
-		f.data, err = BlobPNG(name, c, blobPNGPx)
+		f.data, err = blobPNG(name, hex, blobPNGPx)
 	}
 	if err != nil {
 		b.log.Error("discord blob", "err", err)
 		return reply{private: true, content: "Couldn't draw that one, sorry."}
 	}
-	return reply{content: fmt.Sprintf("Meet **%s** (%s).", discordEscape(name), strings.ToLower(colorNames[c])), file: &f}
+	if strings.IndexFunc(f.name, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
+		f.name = "blob" + f.name[strings.LastIndexByte(f.name, '.'):]
+	}
+	format := "PNG · 512 × 512"
+	if animated {
+		format = "GIF · 256 × 256"
+	}
+	return reply{title: discordEscape(name), accent: int(hex), alt: fmt.Sprintf("Blob named %s in #%06X", name, hex), detail: fmt.Sprintf("#%06X · %s", hex, format), file: &f}
 }
 
 // fileName makes name safe as a file name: letters and digits kept,
@@ -248,17 +254,19 @@ func (b *Bot) verified(in invocation, r responder) (bool, error) {
 	}
 	if err := b.store.AddRequest(AccessRequest{UserID: in.userID, Name: in.userName, Command: in.command, At: b.now()}); err != nil {
 		b.log.Error("discord access request", "err", err)
+		return false, r.send(reply{private: true, accent: failure, title: "Access request failed", content: "Only verified people can do that. Ask the server owner to add you in Home Tools."})
 	}
 	b.log.Info("discord not verified", "user", in.userName, "command", in.command)
-	return false, r.send(reply{private: true, content: "Only verified people can do that. I've passed your request on: " +
-		"whoever runs the Home Tools server can verify you on the Discord page there."})
+	return false, r.send(reply{private: true, title: "Access requested", accent: pending, content: "Only verified people can do that. The server owner can approve you in Home Tools → Discord → People."})
 }
 
 // pickServer finds the server the person chose (autocomplete fills in
 // IDs, but people can also type anything), answering for them if it's
 // not there or can't do what's asked.
 func (b *Bot) pickServer(ctx context.Context, in invocation, r responder, needWhitelist bool) (GameServer, bool, error) {
-	list, err := b.gameServers(ctx, 5*time.Second)
+	lookup, cancel := context.WithTimeout(ctx, 1800*time.Millisecond)
+	defer cancel()
+	list, err := b.gameServers(lookup, 5*time.Second)
 	if err != nil {
 		b.log.Warn("discord games list", "err", err)
 		return GameServer{}, false, r.send(reply{private: true, content: "I can't reach the game servers right now. Try again in a bit."})
@@ -266,11 +274,11 @@ func (b *Bot) pickServer(ctx context.Context, in invocation, r responder, needWh
 	want := in.str("server")
 	i := slices.IndexFunc(list, func(s GameServer) bool { return s.ID == want || strings.EqualFold(s.Name, want) })
 	if i < 0 {
-		return GameServer{}, false, r.send(reply{private: true, content: fmt.Sprintf("There's no server called “%s”. Pick one from the list as you type.", want)})
+		return GameServer{}, false, r.send(reply{private: true, content: fmt.Sprintf("There's no server called “%s”. Pick one from the list as you type.", discordEscape(want))})
 	}
 	srv := list[i]
 	if needWhitelist && !srv.Whitelist {
-		return GameServer{}, false, r.send(reply{private: true, content: srv.Name + " has no whitelist set up in Home Tools."})
+		return GameServer{}, false, r.send(reply{private: true, content: discordEscape(srv.Name) + " has no whitelist set up in Home Tools."})
 	}
 	return srv, true, nil
 }
@@ -296,20 +304,24 @@ func (b *Bot) power(ctx context.Context, in invocation, r responder) error {
 	words := powerWords[in.command]
 	switch {
 	case srv.Busy != "":
-		return r.send(reply{private: true, content: fmt.Sprintf("%s is already busy (%s). Give it a minute.", srv.Name, srv.Busy)})
+		return r.send(reply{private: true, content: fmt.Sprintf("%s is already busy (%s). Give it a minute.", discordEscape(srv.Name), discordEscape(srv.Busy))})
 	case in.command == "start" && srv.State != nil && srv.State.Running:
-		return r.send(reply{private: true, content: srv.Name + " is already running."})
+		return r.send(reply{private: true, content: discordEscape(srv.Name) + " is already running."})
 	case in.command != "start" && srv.State != nil && !srv.State.Running:
-		return r.send(reply{private: true, content: srv.Name + " isn't running. Use `/start`."})
+		return r.send(reply{private: true, content: discordEscape(srv.Name) + " isn't running. Use `/start`."})
 	}
-	if wait, ok := b.cooldowns.begin(srv.ID, b.now()); !ok {
-		return r.send(reply{private: true, content: fmt.Sprintf("%s was started, stopped or restarted moments ago. Try again in %s.", srv.Name, roundUp(wait))})
+	claimed := b.now()
+	if wait, ok := b.cooldowns.begin(srv.ID, claimed); !ok {
+		return r.send(reply{private: true, content: fmt.Sprintf("%s was started, stopped or restarted moments ago. Try again in %s.", discordEscape(srv.Name), roundUp(wait))})
 	}
+	title := discordEscape(srv.Name)
+	by := "Requested by " + discordEscape(in.userName)
 	note := ""
 	if in.command != "start" {
-		note = " (this can take a minute while it saves)"
+		note = " Saving can take a minute."
 	}
-	if err := r.send(reply{content: fmt.Sprintf("🔄 %s **%s** for %s…%s", words[1], srv.Name, in.userName, note)}); err != nil {
+	if err := r.send(reply{title: title, accent: pending, content: words[1] + "…" + note, detail: by}); err != nil {
+		b.cooldowns.abandon(srv.ID, claimed)
 		return err
 	}
 	b.log.Info("discord "+in.command, "server", srv.ID, "user", in.userName, "user_id", in.userID)
@@ -321,14 +333,14 @@ func (b *Bot) power(ctx context.Context, in invocation, r responder) error {
 	var ge *GamesError
 	switch {
 	case err == nil:
-		return r.edit(reply{content: fmt.Sprintf("✅ **%s** %s (asked by %s).", srv.Name, words[2], in.userName)})
+		return r.edit(reply{title: title, accent: success, content: sentence(words[2]), detail: by})
 	case errors.As(err, &ge) && ge.Status == http.StatusConflict:
-		return r.edit(reply{content: "⏳ " + ge.Message})
+		return r.edit(reply{title: title, accent: pending, content: discordEscape(ge.Message), detail: by})
 	case errors.As(err, &ge):
-		return r.edit(reply{content: fmt.Sprintf("❌ Couldn't %s %s: %s", words[0], srv.Name, ge.Message)})
+		return r.edit(reply{title: title, accent: failure, content: fmt.Sprintf("Couldn't %s. %s", words[0], discordEscape(ge.Message)), detail: by})
 	default:
 		b.log.Error("discord "+in.command, "server", srv.ID, "err", err)
-		return r.edit(reply{content: fmt.Sprintf("❌ Couldn't %s %s: I lost touch with the game servers.", words[0], srv.Name)})
+		return r.edit(reply{title: title, accent: failure, content: "I lost touch with the game servers. Check the status board before retrying.", detail: by})
 	}
 }
 
@@ -400,33 +412,31 @@ func (b *Bot) whitelist(ctx context.Context, in invocation, r responder) error {
 	if in.sub == "list" {
 		players, err := b.games.Whitelist(ctx, srv.ID)
 		if err != nil {
-			return r.edit(reply{content: gamesFailure(b, srv, err)})
+			return r.edit(reply{accent: failure, title: "Whitelist", content: gamesFailure(b, srv, err)})
 		}
-		if len(players) == 0 {
-			return r.edit(reply{content: srv.Name + "'s whitelist is empty."})
-		}
-		return r.edit(reply{content: fmt.Sprintf("**%s** whitelist (%d):\n%s", srv.Name, len(players), strings.Join(players, ", "))})
+		return r.edit(whitelistCard(srv.Name, players))
 	}
 	res, err := b.games.EditWhitelist(ctx, srv.ID, player, in.sub == "add")
 	if err != nil {
-		return r.edit(reply{content: gamesFailure(b, srv, err)})
+		return r.edit(reply{accent: failure, title: "Whitelist", content: gamesFailure(b, srv, err)})
 	}
 	b.log.Info("discord whitelist", "server", srv.ID, "player", player, "change", in.sub, "user", in.userName)
-	msg := fmt.Sprintf("**%s**: %s", srv.Name, sentence(res.Output))
+	msg := discordEscape(sentence(res.Output))
+	detail := ""
 	if res.RestartNeeded {
-		msg += "\nUse `/restart` when nobody's playing."
+		detail = "Use `/restart` when nobody's playing."
 	}
-	return r.edit(reply{content: msg})
+	return r.edit(reply{title: discordEscape(srv.Name) + " · Whitelist", accent: success, content: msg, detail: detail})
 }
 
 // gamesFailure words a games API error for Discord.
 func gamesFailure(b *Bot, srv GameServer, err error) string {
 	var ge *GamesError
 	if errors.As(err, &ge) {
-		return fmt.Sprintf("❌ %s: %s", srv.Name, ge.Message)
+		return fmt.Sprintf("%s: %s", discordEscape(srv.Name), discordEscape(ge.Message))
 	}
 	b.log.Error("discord games call", "server", srv.ID, "err", err)
-	return fmt.Sprintf("❌ %s: I lost touch with the game servers. Try again in a bit.", srv.Name)
+	return fmt.Sprintf("%s: I lost touch with the game servers. Try again in a bit.", discordEscape(srv.Name))
 }
 
 // sentence makes the game's answer read as one: a capital and a full stop.
@@ -450,10 +460,12 @@ type choice struct{ name, value string }
 // command can use, matching what's typed (case-insensitive, anywhere in
 // the name), at most 25 (Discord's limit). O(n) over a handful of servers.
 func (b *Bot) complete(ctx context.Context, in invocation) []choice {
-	if in.focused != "server" {
+	if in.focused != "server" || !b.store.IsVerified(in.userID) {
 		return nil
 	}
-	list, err := b.gameServers(ctx, 10*time.Second)
+	lookup, cancel := context.WithTimeout(ctx, 1800*time.Millisecond)
+	defer cancel()
+	list, err := b.gameServers(lookup, 10*time.Second)
 	if err != nil {
 		return nil // an empty list; the command itself will explain
 	}
@@ -478,7 +490,13 @@ func compareFold(a, b string) int { return strings.Compare(strings.ToLower(a), s
 // onInteraction is discordgo's entry point. discordgo runs each event
 // handler in its own goroutine, so a slow restart blocks nobody.
 func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	if i.Interaction == nil {
+		return
+	}
 	switch i.Type {
+	case discordgo.InteractionMessageComponent:
+		b.onSelect(s, i)
+		return
 	case discordgo.InteractionApplicationCommand, discordgo.InteractionApplicationCommandAutocomplete:
 	default:
 		return
@@ -499,7 +517,14 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 		}
 		return
 	}
-	if err := b.handle(ctx, in, &interactionResponder{s: s, i: i.Interaction}); err != nil {
+	r := &interactionResponder{s: s, i: i.Interaction}
+	if in.command == "status" || in.command == "avatar" || in.command == "Quote" || in.command == "teams" {
+		if err := b.community(i.Interaction, in, r); err != nil {
+			b.log.Warn("discord community command failed", "command", in.command)
+		}
+		return
+	}
+	if err := b.handle(ctx, in, r); err != nil {
 		b.log.Warn("discord answer", "command", in.command, "err", err)
 	}
 }
@@ -547,20 +572,10 @@ type interactionResponder struct {
 	i *discordgo.Interaction
 }
 
-var noPings = &discordgo.MessageAllowedMentions{}
+var noPings = &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}}
 
 func (r *interactionResponder) send(rep reply) error {
-	return r.s.InteractionRespond(r.i, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{Content: rep.content, Embeds: embeds(rep), Files: files(rep), Flags: flags(rep.private), AllowedMentions: noPings},
-	})
-}
-
-func files(rep reply) []*discordgo.File {
-	if rep.file == nil {
-		return nil
-	}
-	return []*discordgo.File{{Name: rep.file.name, ContentType: rep.file.contentType, Reader: bytes.NewReader(rep.file.data)}}
+	return r.write(rep, false)
 }
 
 func (r *interactionResponder) later(private bool) error {
@@ -571,16 +586,7 @@ func (r *interactionResponder) later(private bool) error {
 }
 
 func (r *interactionResponder) edit(rep reply) error {
-	e := embeds(rep)
-	_, err := r.s.InteractionResponseEdit(r.i, &discordgo.WebhookEdit{Content: &rep.content, Embeds: &e, AllowedMentions: noPings})
-	return err
-}
-
-func embeds(rep reply) []*discordgo.MessageEmbed {
-	if rep.embed == nil {
-		return []*discordgo.MessageEmbed{}
-	}
-	return []*discordgo.MessageEmbed{rep.embed}
+	return r.write(rep, true)
 }
 
 func flags(private bool) discordgo.MessageFlags {

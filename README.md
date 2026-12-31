@@ -124,8 +124,19 @@ trusted home network).
 | --- | --- | --- |
 | `/start` `/stop` `/restart` | Verified people | Starts, stops (saving the world first) or restarts a game server. One action per server every 2 minutes, shared by the three |
 | `/whitelist add\|remove\|list` | Verified people | The Minecraft whitelist, or Valheim's permitted list (by SteamID64) |
-| `/sens` | Anyone | Converts mouse sensitivity between 17 games |
-| `/blob` | Anyone (when on) | Makes a blob picture or blinking GIF in a profile color |
+| `/status [game] [region]` | Anyone | [Public incident reports and activity](tools/discord/COMPONENTS.md#public-service-status) for 15 games and platforms, with opt-in recovery DMs |
+| `/avatar [member]` | Anyone | View a server or profile picture privately and open it at full size |
+| `/teams` | Server members | Select 2–20 players, reshuffle two random sides and share without pinging |
+| Apps → Quote | Server members | Preview a selected message with attribution and share in the same channel |
+| `/sens` | Anyone | Compare 17 games and DPI settings privately, then share a conversion |
+| `/blob` | Anyone (when on) | Preview a custom-color PNG or animated GIF, then share or cancel |
+
+**Community privacy.** Leave live game activity off when the bot is also in
+a community server. Its presence is shared across servers. Check existing
+settings under Discord → Features → Status and keep household boards in
+private channels. Only verified people see game server autocomplete.
+Server power and whitelist changes are still public in the invoking channel,
+so use those commands in private household channels.
 
 Someone unverified who tries a verified command shows up under **People →
 Asked for access**; tap Verify. People can also be found by name and picture.

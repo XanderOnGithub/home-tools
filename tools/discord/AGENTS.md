@@ -6,11 +6,14 @@ renamed. Read the root `AGENTS.md` first; this file is what's specific
 to the bot.
 
 ## What it does
+- `/status`, `/avatar`, `/teams` and the Quote message action use Discord interaction
+  data and, for /status, fixed public feeds. No household usage entries for these actions. Keep autocomplete
+  verified-only and live game presence opt-in for new configurations.
 - `/sens`: mouse sensitivity between 17 games (+ DPI, cm/360°). Anyone.
 - `/start`, `/stop`, `/restart <server>`: verified people only; one at a time per server
   (games answers 409), and not again within 2 minutes (`restartCooldown`).
 - `/whitelist add|remove|list <server> [player]`: verified people only.
-- Every command run is recorded (`usage` in `state.json`: who, when, command + server/player; newest 50), for the chat's "who used the bot".
+- Household commands, /sens and /blob are recorded (`usage` in `state.json`: who, when, command + server/player; newest 50), for the chat's "who used the bot".
   Minecraft names over RCON; Valheim SteamID64s (or a
   `steamcommunity.com/profiles/…` link) on its permitted list, applied at
   the next restart (the reply says so).
@@ -40,8 +43,8 @@ to the bot.
   key = question + answers joined by `\x1f` (same question with other
   answers = another poll; editing one makes it new). A config from
   before packs gets the defaults plus its old list as "My questions".
-- **`/blob name color [animated]`:** anyone; PNG 512 px (transparent,
-  with margin) or the blinking GIF 256 px. The page has a maker.
+- **`/blob [name] [color] [animated]`** opens a private editor for anyone. Share posts the PNG 512 px (transparent,
+  with margin) or the blinking GIF 256 px. The page has a maker with the same RGB rendering.
 - **Status:** the bot's custom status, a new phrase every local hour
   (`rotate` keyed by the hour), `{name}` = the day's name. With
   `live_games`, an hour when someone's playing may say "Watching Steve
@@ -54,6 +57,10 @@ to the bot.
   and wakes on `Changed`; its settings component (with a `ToggleSwitch`)
   as an entry in `feature-list` + a branch in `features-page`.
 
+Both /sens and /blob accept optional prefills. Drafts expire after 15 minutes
+or on restart. See [message design](COMPONENTS.md) for the modal adapter,
+ownership checks, and live tests.
+
 ## Where things are
 | File | What |
 |---|---|
@@ -61,12 +68,14 @@ to the bot.
 | `store.go` | `config.json` (people edit) + `state.json` (bot writes: board message IDs, access requests ≤ 20). Verified IDs in a set (O(1) per command). |
 | `bot.go` | Gateway connection (guilds intent only), command registration, persona loop, caches (games list, avatars), cooldowns, `View` for the page. |
 | `commands.go` | Slash command definitions; handlers on plain values (`invocation` → `responder`), so they're tested without Discord; autocomplete. |
-| `boards.go` | Status board sync: one games request per tick, edit only when an embed's hash changed. |
+| `boards.go` | Status board sync: one games request per tick, edit only when a card's hash changed. |
+| `cards.go`, `editor.go`, `editor_api.go`, `select.go` | [V2 cards, disclosure, private comparisons and live checks](COMPONENTS.md). |
 | `games.go` | Client for the games HTTP API (`Games` interface; fakes in tests). |
 | `sens.go` | The conversion table (from Starport-Assistant) and math. |
 | `persona.go` | `PersonaFor(date, names)` and `rotate` (shuffled turns; across passes an item waits ≥ n/3 + 1 turns), both pure. Shares the blob's seeded generator. |
 | `poll.go` | Poll schedule (`nextPollSlot`, pure), question pick (`nextQuestion`, pure), the posting loop, "post now". |
 | `pollpacks.go` | Default poll packs (a fresh install starts with them). |
+| `service_*.go` | Public /status command, [coverage and live tests](COMPONENTS.md#public-service-status). No household game lookups. |
 | `status.go` | Hourly status: `pickStatus` + `gameStatus` (pure), the loop. |
 | `blob.go` | Go port of the frontend blob (shape + face); tested against the TypeScript's numbers. |
 | `raster.go` | Scanline polygon fill with anti-aliasing (edge table + active list). |

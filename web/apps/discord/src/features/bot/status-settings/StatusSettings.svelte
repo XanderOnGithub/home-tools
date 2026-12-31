@@ -69,7 +69,7 @@
     <input type="checkbox" checked={status.live_games} disabled={busy} onchange={(e) => change((s) => (s.live_games = e.currentTarget.checked))} />
     <span>
       Now and then, show who's playing
-      <span class="muted hint">e.g. “Watching Steve play Minecraft”; never two hours in a row</span>
+      <span class="muted hint">All servers that share this bot can see household player names and games. Leave off for a community bot.</span>
     </span>
   </label>
 

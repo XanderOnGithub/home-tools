@@ -62,8 +62,8 @@
 <section class="boards" aria-labelledby="boards-title">
   <h2 id="boards-title">Game statuses</h2>
   <p class="muted">
-    A live status message for a game server in a Discord channel: running or not, uptime, who's online. The bot
-    edits the same message as things change.
+    One message per server and channel shows status, uptime and player count. Expand Playing now in Discord
+    to see names when available. The bot updates the same message.
   </p>
 
   {#if config.status_boards.length > 0}

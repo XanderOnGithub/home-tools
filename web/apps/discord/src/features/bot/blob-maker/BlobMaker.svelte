@@ -1,8 +1,7 @@
 <!--
   The /blob feature: its switch, and a maker to try it here. The preview
   is the server's own image (the same one /blob sends), with a short
-  pause while typing so it doesn't redraw on every key. Colors are the
-  profile palette, picked with blob swatches like "Add profile".
+  pause while typing so it doesn't redraw on every key. The four profile colors are shortcuts.
 -->
 <script lang="ts">
   import { blobPath } from '@home-tools/ui/profiles/blob'
@@ -18,7 +17,9 @@
   let busy = $state(false)
   let error = $state('')
   let name = $state('Jim')
-  let color = $state<ProfileColor>('blue')
+  let color = $state('blue')
+  const custom = $derived(color.startsWith('#') ? color : '#96a578')
+  let animated = $state(false)
   let shown = $state('Jim') // the name the preview shows (after the typing pause)
 
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -44,8 +45,8 @@
     <div>
       <h2 id="blob-title">Blob maker</h2>
       <p class="muted">
-        <code>/blob</code> makes anyone a blob of their own: a name and a color. Same name, same blob, every time. A
-        still PNG (works as a profile picture), or a blinking GIF.
+        <code>/blob</code> opens a private preview in Discord. Change the name to reshape your blob,
+        pick any color and try the animation before sharing.
       </p>
     </div>
     <ToggleSwitch checked={config.features.blob.enabled} label="Blob maker" {busy} onchange={toggle} />
@@ -55,7 +56,7 @@
   <div class="maker">
     <div class="preview">
       {#if shown}
-        <img src={src(false)} alt="{shown}, a {color} blob" width="160" height="160" />
+        <img src={src(animated)} alt="{shown}, a {color} blob" width="160" height="160" />
       {/if}
     </div>
     <div class="controls">
@@ -74,7 +75,13 @@
             </label>
           {/each}
         </div>
+        <label class="custom">
+          Custom color
+          <input type="color" value={custom} onchange={(event) => (color = event.currentTarget.value)} />
+          {#if color.startsWith('#')}<code>{color}</code>{/if}
+        </label>
       </fieldset>
+      <label class="custom"><input type="checkbox" bind:checked={animated} /> Animate preview</label>
       {#if shown}
         <div class="downloads">
           <a class="btn btn-secondary" href={src(false)} download="{shown}.png">Save PNG</a>
@@ -86,6 +93,20 @@
 </section>
 
 <style>
+  .custom {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .custom input[type='color'] {
+    width: 3rem;
+    height: 2.5rem;
+    padding: 0;
+    cursor: pointer;
+  }
+
   .feature {
     display: flex;
     flex-direction: column;

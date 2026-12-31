@@ -63,12 +63,12 @@ func (b *Bot) syncBoards(ctx context.Context, sent map[string]uint64, failing ma
 		key := boardKey(board)
 		keep[key] = true
 		srv, found := byID[board.ServerID]
-		e := boardEmbed(board.ServerID, srv, found, listErr)
-		h := hashEmbed(e)
+		e := boardCard(board.ServerID, srv, found, listErr)
+		h := hashCard(e)
 		if sent[key] == h {
 			continue
 		}
-		e.Timestamp = b.now().Format(time.RFC3339) // "Updated …" (not hashed: it always changes)
+		e.detail = fmt.Sprintf("Last change <t:%d:R> · Updates automatically", b.now().Unix())
 		if err := b.putBoard(board, e); err != nil {
 			if !failing[key] {
 				b.log.Warn("discord status board", "server", board.ServerID, "channel", board.ChannelID, "err", err)
@@ -99,22 +99,33 @@ func (b *Bot) syncBoards(ctx context.Context, sent map[string]uint64, failing ma
 
 // putBoard edits the board's message, or posts a new one when there's
 // none yet or it was deleted in Discord.
-func (b *Bot) putBoard(board StatusBoard, e *discordgo.MessageEmbed) error {
+func (b *Bot) putBoard(board StatusBoard, e reply) error {
 	key := boardKey(board)
+	url := discordgo.EndpointChannelMessages(board.ChannelID)
 	if id := b.store.StatusMessage(key); id != "" {
-		_, err := b.sess.ChannelMessageEditComplex(&discordgo.MessageEdit{
-			ID: id, Channel: board.ChannelID, Embeds: &[]*discordgo.MessageEmbed{e},
-		})
+		// Clear the old embed in the same edit that switches the message to V2.
+		patch := struct {
+			cardMessage
+			Embeds []any `json:"embeds"`
+		}{e.message(), []any{}}
+		_, err := b.sess.RequestWithBucketID("PATCH", discordgo.EndpointChannelMessage(board.ChannelID, id), patch, url+"/:id")
 		if !isUnknown(err) {
-			return err // nil: edited
+			return err
 		}
-		// Someone deleted it: post a fresh one below.
 	}
-	m, err := b.sess.ChannelMessageSendComplex(board.ChannelID, &discordgo.MessageSend{
-		Embeds: []*discordgo.MessageEmbed{e}, AllowedMentions: noPings,
-	})
+	// Only decode the ID. DiscordGo cannot decode a returned Collapsible.
+	data, err := b.sess.RequestWithBucketID("POST", url, e.message(), url)
 	if err != nil {
 		return err
+	}
+	var m struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		return err
+	}
+	if m.ID == "" {
+		return errors.New("missing board message ID")
 	}
 	return b.store.SetStatusMessage(key, m.ID)
 }
@@ -125,83 +136,57 @@ func isUnknown(err error) bool {
 	return errors.As(err, &rest) && rest.Message != nil && rest.Message.Code == discordgo.ErrCodeUnknownMessage
 }
 
-// Board colors: the state at a glance (the text says it too).
-const (
-	boardGreen = 0x22c55e
-	boardAmber = 0xf59e0b
-	boardGray  = 0x71717a
-	boardRed   = 0xef4444
-)
-
-// boardEmbed renders one server's status. found = the games tool listed
-// it; listErr = the games tool couldn't be asked at all.
-func boardEmbed(id string, s GameServer, found bool, listErr error) *discordgo.MessageEmbed {
-	e := &discordgo.MessageEmbed{Title: s.Name, Footer: &discordgo.MessageEmbedFooter{Text: "Live status · updates by itself"}}
+// boardCard renders one server. Only the count stays visible on a busy board.
+func boardCard(id string, s GameServer, found bool, listErr error) reply {
+	title := discordEscape(s.Name)
 	switch {
 	case listErr != nil:
-		e.Title, e.Color = id, boardRed
-		e.Description = "⚠️ **Unknown**: can't reach the game servers right now."
-		return e
+		return reply{title: discordEscape(id), accent: failure, content: "**Status unknown** · I can't reach the game servers right now."}
 	case !found:
-		e.Title, e.Color = id, boardRed
-		e.Description = "⚠️ **Unknown server**: it's no longer set up in Home Tools."
-		return e
+		return reply{title: discordEscape(id), accent: failure, content: "**Server removed** · Check the board settings in Home Tools."}
 	case s.Busy != "":
-		e.Color = boardAmber
-		e.Description = "🔄 **" + map[string]string{"start": "Starting", "stop": "Stopping", "restart": "Restarting"}[s.Busy] + "…**"
-		return e
+		state := powerWords[s.Busy][1]
+		if state == "" {
+			state = "Working"
+		}
+		return reply{title: title, accent: pending, content: "**" + state + "…**"}
 	case s.State == nil:
-		e.Color = boardRed
-		e.Description = "⚠️ **Unavailable**: " + s.Error
-		return e
+		return reply{title: title, accent: failure, content: "**Unavailable** " + discordEscape(s.Error)}
 	case !s.State.Running:
-		e.Color = boardGray
-		e.Description = "⚫ **Stopped**"
-		return e
+		return reply{title: title, accent: neutral, content: "**Stopped**"}
 	}
-	e.Color = boardGreen
-	e.Description = "🟢 **Running**"
+	e := reply{title: title, accent: success, content: "**Running**"}
 	if !s.State.StartedAt.IsZero() {
-		e.Description += fmt.Sprintf(" · started <t:%d:R>", s.State.StartedAt.Unix())
+		e.content += fmt.Sprintf(" · started <t:%d:R>", s.State.StartedAt.Unix())
 	}
 	switch {
 	case s.Players != nil:
-		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Players", Value: playersText(s.Players.Online, s.Players.Max, s.Players.Names)})
+		p := s.Players
+		switch {
+		case p.Online == 0:
+			e.content += "\nNobody online"
+		case p.Max > 0:
+			e.content += fmt.Sprintf("\n%d of %d online", p.Online, p.Max)
+		default:
+			e.content += fmt.Sprintf("\n%d online", p.Online)
+		}
+		if p.Online > 0 {
+			e.roster = discordEscape(strings.Join(p.Names, ", "))
+		}
 	case s.PlayersError != "":
-		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Players", Value: "Unknown right now"})
+		e.content += "\nPlayer count unavailable"
 	}
 	return e
 }
 
-// playersText: "2 of 20 online\nSteve, Alex", "Nobody online".
-func playersText(online, max int, names []string) string {
-	var head string
-	switch {
-	case online == 0:
-		head = "Nobody online"
-	case max > 0:
-		head = fmt.Sprintf("%d of %d online", online, max)
-	default:
-		head = fmt.Sprintf("%d online", online)
-	}
-	if len(names) == 0 {
-		return head
-	}
-	list := []rune(discordEscape(strings.Join(names, ", ")))
-	if len(list) > 950 { // an embed field holds 1024 characters
-		list = append(list[:950], '…')
-	}
-	return head + "\n" + string(list)
-}
-
 // discordEscape stops names like "__init__" from turning into formatting.
 func discordEscape(s string) string {
-	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`, ">", `\>`).Replace(s)
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`, ">", `\>`, "<", `\<`, "[", `\[`, "]", `\]`, "\n", " ", "\r", " ").Replace(s)
 }
 
-// hashEmbed fingerprints an embed's content (FNV-64a of its JSON).
-func hashEmbed(e *discordgo.MessageEmbed) uint64 {
-	data, _ := json.Marshal(e) // an embed of strings and ints always encodes
+// Hash only visible data, before adding the changing timestamp.
+func hashCard(e reply) uint64 {
+	data, _ := json.Marshal(e.card())
 	h := fnv.New64a()
 	h.Write(data)
 	return h.Sum64()
